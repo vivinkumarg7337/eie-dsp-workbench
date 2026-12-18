@@ -1,0 +1,9 @@
+[
+ {"title":"Noisy IMU filtering","settings":{"wave":"imu","filter":"lowpass","cutoff":24}},
+ {"title":"50 Hz interference removal","settings":{"wave":"sine","mix_gain":0.55,"mix_frequency":50,"filter":"notch","cutoff":50,"q":20}},
+ {"title":"Motor vibration ramp","lab":"vibration","parameters":{"rpm":1800,"sweep":20,"impacts":0.6}},
+ {"title":"Audio equalization","lab":"audio","parameters":{"center":880,"gain":-6,"reduction":0.2}},
+ {"title":"Sampling and aliasing","lab":"math","parameters":{"operation":"Aliasing","frequency":180,"rate":256}},
+ {"title":"Scalar Kalman estimation","lab":"math","parameters":{"operation":"Scalar Kalman"}},
+ {"title":"Digital modulation in noise","lab":"comms","parameters":{"scheme":"16-QAM","snr":12}}
+]

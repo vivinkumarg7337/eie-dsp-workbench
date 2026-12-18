@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EIE phone microphone</title>
+<style>body{background:#10182b;color:white;font:1.1rem system-ui;max-width:32rem;margin:12vh auto;padding:1.5rem}button{padding:.8rem;margin:.4rem}</style>
+<h1>Phone microphone</h1><p id="instructions">Keep this page open while speaking.</p><button id="start">Send microphone</button><button id="stop" disabled>Disconnect</button><p id="status" role="status">Ready to pair</p><small id="motionStatus"></small>
+<script>
+const motionOnly=__MOTION_ONLY__,combined=__COMBINED__, key=location.hash.slice(1),client=crypto.randomUUID();
+history.replaceState(null,'',location.pathname);
+const status=document.querySelector('#status'),start=document.querySelector('#start'),stop=document.querySelector('#stop');
+if(combined)document.querySelector('#instructions').textContent='Send voice and six-axis motion to your paired workbench. Keep this page open.';
+if(motionOnly){document.querySelector('h1').textContent='Phone IMU';start.textContent='Send motion';instructions.textContent='Send acceleration and rotation to the Devices recorder.'}
+let stream,peer,socket,retry,attempt=0,seq=0,ended=false;
+function motion(e){
+ const a=e.accelerationIncludingGravity,r=e.rotationRate;
+ if(!a||!r||![a.x,a.y,a.z,r.beta,r.gamma,r.alpha].every(Number.isFinite)){
+  motionStatus.textContent='Waiting for six-axis readings';return;
+ }
+ const sample=[seq++,Math.round(e.timeStamp*1000),a.x,a.y,a.z,...[r.beta,r.gamma,r.alpha].map(n=>n*Math.PI/180)];
+ if(socket?.readyState===1 && socket.bufferedAmount<16384)socket.send(JSON.stringify({motion:sample}));
+ if(seq%16===1)motionStatus.textContent=seq+' motion readings';
+}
+function release(){
+ const ws=socket;socket=null;if(ws){ws.onclose=null;ws.close()}
+ if(peer){peer.onconnectionstatechange=null;peer.close();peer=null}
+}
+function finish(message){
+ ended=true;clearTimeout(retry);if(socket?.readyState===1)socket.send(JSON.stringify({bye:true}));
+ release();window.removeEventListener('devicemotion',motion);stream?.getTracks().forEach(t=>t.stop());
+ status.textContent=message;stop.disabled=true;
+}
+function reconnect(){
+ if(ended)return;
+ release();clearTimeout(retry);status.textContent='Reconnecting…';
+ retry=setTimeout(connect,Math.min(8000,500*2**Math.min(attempt++,4)));
+}
+function connect(){
+ if(ended)return;
+ const ws=new WebSocket('wss://'+location.host+'/signal'),pc=motionOnly?null:new RTCPeerConnection();
+ socket=ws;peer=pc;pc?.addTrack(stream.getAudioTracks()[0],stream);
+ ws.onopen=async()=>{try{
+  ws.send(JSON.stringify({key,client}));if(!pc){attempt=0;status.textContent="Sending motion";return}await pc.setLocalDescription(await pc.createOffer());
+  if(socket===ws)ws.send(JSON.stringify({sdp:pc.localDescription}));
+ }catch{if(socket===ws)reconnect()}};
+ if(pc)pc.onicecandidate=e=>{if(e.candidate&&socket===ws&&ws.readyState===1)ws.send(JSON.stringify({ice:e.candidate}))};
+ const early=[];
+ ws.onmessage=async e=>{try{
+  const msg=JSON.parse(e.data);
+  if(msg.ping!==undefined){ws.send(JSON.stringify({pong:msg.ping}));return}
+  if(msg.sdp){await pc.setRemoteDescription(msg.sdp);for(const c of early)await pc.addIceCandidate(c);early.length=0}
+  if(msg.ice){if(pc.remoteDescription)await pc.addIceCandidate(msg.ice);else early.push(msg.ice)}
+ }catch{if(socket===ws)reconnect()}};
+ if(pc)pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected'){attempt=0;status.textContent='Sending voice'}if(pc.connectionState==='failed')reconnect()};
+ ws.onclose=e=>{if(socket!==ws)return;if(e.code===1008||e.code===1001)finish('Session closed. Pair again.');else reconnect()};
+}
+start.onclick=async()=>{start.disabled=true;try{
+ if(!key)throw Error('Open the full pairing link.');
+ if((combined||motionOnly)&&(!window.DeviceMotionEvent||(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')))throw Error('Motion permission required for joint capture.');
+ if(!motionOnly)stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ if(stream)stream.getAudioTracks()[0].onended=()=>finish('Microphone disconnected.');
+ if(combined||motionOnly)window.addEventListener('devicemotion',motion);
+ status.textContent='Connecting…';stop.disabled=false;connect();
+}catch(e){status.textContent=String(e);start.disabled=false}};
+stop.onclick=()=>finish('Disconnected');window.addEventListener('pagehide',()=>finish('Disconnected'));
+</script></html>

@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EIE phone IMU</title>
+<style>body{background:#10182b;color:white;font:1.1rem system-ui;max-width:32rem;margin:12vh auto;padding:1.5rem}button{padding:.8rem}</style>
+<h1>Phone IMU</h1><p>Send acceleration including gravity and angular velocity to the Devices recorder. Keep this page visible.</p><button id="start">Send motion</button> <button id="stop" disabled>Disconnect</button><p id="info" role="status"></p>
+<script>
+const token=location.hash.slice(1);history.replaceState(null,'',location.pathname);
+const start=document.querySelector('#start'),stop=document.querySelector('#stop'),info=document.querySelector('#info');
+let ws,seq=0;
+function motion(e){
+ const a=e.accelerationIncludingGravity,r=e.rotationRate;
+ if(!a||!r||![a.x,a.y,a.z,r.beta,r.gamma,r.alpha].every(Number.isFinite)){info.textContent='Six-axis readings unavailable.';return}
+ if(ws?.readyState!==1||ws.bufferedAmount>8192)return;
+ ws.send([seq++>>>0,Math.round(e.timeStamp*1000)>>>0,a.x,a.y,a.z,...[r.beta,r.gamma,r.alpha].map(v=>v*Math.PI/180)].join(','));
+ if(seq%10===1)info.textContent=seq+' samples sent';
+}
+start.onclick=async()=>{start.disabled=true;try{
+ if(!token)throw Error('Open the desktop pairing link.');
+ if(!window.DeviceMotionEvent)throw Error('Motion sensors unavailable.');
+ if(DeviceMotionEvent.requestPermission && await DeviceMotionEvent.requestPermission()!=='granted')throw Error('Motion permission denied.');
+ ws=new WebSocket('wss://'+location.host+'/signal');
+ ws.onopen=()=>{ws.send(token);window.addEventListener('devicemotion',motion);stop.disabled=false;info.textContent='Waiting for motion readings'};
+ ws.onclose=()=>{window.removeEventListener('devicemotion',motion);stop.disabled=true;info.textContent='Disconnected. Pair again on the desktop.'};
+}catch(e){info.textContent=String(e);start.disabled=false}};
+stop.onclick=()=>ws?.close();window.addEventListener('pagehide',()=>ws?.close());
+</script></html>

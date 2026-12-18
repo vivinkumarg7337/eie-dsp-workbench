@@ -1,0 +1,13 @@
+[project]
+name = "eie-dsp-workbench"
+version = "0.1.0"
+requires-python = ">=3.10"
+dynamic = ["dependencies"]
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+[tool.setuptools.packages.find]
+include = ["backend*", "py_dsp*", "acquisition*", "matlab_engine*", "octave_engine*", "cpp_core*", "plugins*"]
+
+[tool.setuptools.package-data]
+"cpp_core.include.filters" = ["*.hpp"]
+"plugins.spectral_centroid" = ["plugin.json"]

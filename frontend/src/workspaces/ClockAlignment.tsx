@@ -1,0 +1,15 @@
+import {useEffect,useState} from 'react';
+type ErrorStats={count:number,rms_us:number,max_us:number};
+type Fit={reference:string,events:string,mode:string,models:Record<string,{origin:number,offset_us:number,drift_ppm:number,fit?:ErrorStats,check?:ErrorStats}>};
+export function ClockAlignment({session,aligned,change,disabled}:{session:string,aligned:boolean,change:(v:boolean)=>void,disabled:boolean}){
+ const [devices,list]=useState<string[]>([]),[ref,reference]=useState(''),[events,edit]=useState(''),[method,mode]=useState('events'),[fit,report]=useState<Fit|null>(null),[message,status]=useState('');
+ const url='/api/device-sessions/'+session+'/alignment';
+ useEffect(()=>{let active=true;report(null);status('');fetch(url).then(r=>r.json()).then(data=>{if(!active)return;list(data.devices);reference(data.devices.includes(data.fit?.reference)?data.fit.reference:data.devices[0]||'');edit(data.fit?.events||'');mode(data.fit?.mode||'events');report(data.fit)}).catch(()=>{if(active)status('Could not load calibration')});return ()=>{active=false}},[url,disabled]);
+ async function apply(){try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reference:ref,events,mode:method})});const data=await r.json();if(!r.ok)throw Error(data.detail);report(data);change(true);status('Calibration saved')}catch(e){status(String(e))}}
+ return <details><summary>Clock alignment</summary><fieldset disabled={disabled}>
+ <label>Calibration method <select value={method} onChange={e=>mode(e.target.value)}><option value="events">Shared events</option><option value="arrival">Estimate from host arrivals</option></select></label>
+ {method==='events'?<><label>Reference clock <select value={ref} onChange={e=>reference(e.target.value)}>{devices.map(d=><option key={d}>{d}</option>)}</select></label><label>Matched events <textarea value={events} onChange={e=>edit(e.target.value)} placeholder="base,0,0,fit"/></label><p>One line per event: device ID, reference sequence, device sequence, fit or check. Use at least two fit events per non-reference device. Reserve other shared events to measure alignment error.</p></>:<p>Arrival estimates include transport latency and jitter. Residuals measure agreement with host arrival time.</p>}
+ <button onClick={apply}>Calibrate clocks</button> {message}
+ {fit&&<><p>Clock domain: {fit.reference} · Offset = target minus device time at the first fit event · Positive drift means the device runs fast.</p><table aria-label="Clock alignment report"><thead><tr>{['Device','Origin (µs)','Offset (µs)','Drift (ppm)','Fit RMS (µs)','Check RMS (µs)','Check max (µs)'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{Object.entries(fit.models).map(([d,m])=><tr key={d}><td>{d}</td>{[m.origin,m.offset_us,m.drift_ppm,m.fit?.rms_us,m.check?.rms_us,m.check?.max_us].map((v,i)=><td key={i}>{v===undefined?'—':Number(v.toFixed(4))}</td>)}</tr>)}</tbody></table><label><input type="checkbox" checked={aligned} onChange={e=>change(e.target.checked)}/>Use aligned timeline for replay and CSV</label></>}
+ </fieldset></details>
+}
