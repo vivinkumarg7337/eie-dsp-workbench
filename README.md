@@ -1,24 +1,46 @@
 # EIE DSP Intelligence Workbench
 
-Run a seeded signal experiment in a local browser. Compare the raw and filtered waveform, inspect the spectrum, tune a causal filter, and export the current window. The Python engine accepts either a simulator or an ESP32/STM32 serial stream.
+Capture sensor signals, compare raw and filtered traces, and replay experiments in a local browser. Start with the simulator, then use the same workbench with serial, network, Bluetooth or phone inputs.
 
-## Start
+## Start the workbench
 
-Linux or macOS with Python 3.10+ and venv support:
+**Existing installation on your Linux workstation:** run the following and leave the terminal open.
 
 ```sh
+cd /home/vivin-kumar/DSP_WORKSPACE/eie-dsp-workbench
 ./run.sh
 ```
 
-Open http://127.0.0.1:8765. The launcher creates a virtual environment and installs dependencies on first use. Set PORT to change the listen port. The built interface is included. Windows PowerShell:
+**First installation from GitHub:** install Git, Python 3.12 with virtual environment support, and Node.js 22 with npm. Build the browser interface once from the repository root:
 
-```powershell
-py -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m uvicorn backend.server:app --port 8765
+```sh
+git clone https://github.com/vivinkumarg7337/eie-dsp-workbench.git
+cd eie-dsp-workbench
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-Alternatively run `docker compose up --build` from this directory.
+On Linux or macOS, run `./run.sh`. The launcher creates a Python environment and installs the backend dependencies. On Windows, use PowerShell from the repository root:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m uvicorn backend.server:app --port 8765
+```
+
+Open [the local workbench](http://127.0.0.1:8765). Finish any active recording before pressing Ctrl+C to stop the server. For Docker, build the interface first, then run `docker compose up --build`.
+
+## User manual
+
+| Goal | Where to start |
+|---|---|
+| Record one sensor | **Hardware** to connect, **Pipeline** to filter and **Recordings** to review the take. Follow the [sensor guide](docs/USER-MANUAL.md#connect-and-record-sensors). |
+| Compare X, Y and Z | **XYZ** to branch a signal, compare filter outputs, inspect spectra and estimate the response between two channels. See [three-axis acquisition](docs/USER-MANUAL.md#three-axes-and-branching-filters). |
+| Record an IMU or synchronize devices | **Devices** to configure sources, record a session, align clocks, replay and export. See [ESP32 and MPU6050 wiring and capture](docs/USER-MANUAL.md#six-axis-mpu6050-over-esp32-serial) and [multi-device replay](docs/USER-MANUAL.md#network-devices-bluetooth-and-synchronized-replay). |
+| Filter speech or use a phone microphone | **Labs → Audio DSP → Live voice** to monitor through headphones. See [voice monitoring and Linux call routing](docs/USER-MANUAL.md#live-voice-and-headphone-monitoring). |
+| Generate waveforms or exchange MATLAB data | **Waveforms** for multichannel synthesis and adaptive filters. See the [full manual](docs/USER-MANUAL.md) for waveform import, MAT exchange and optional MATLAB Engine processing. |
+| Reuse an analysis | **Experiments → Portable project** to export signal settings, layout, analysis script and input samples together. |
+| Check streaming performance | Follow the [mixed-device qualification report](docs/PHASE-33.md) to reproduce the recording, replay and CSV checks and compare latency, loss, memory, CPU and frame rate. |
 
 ## First experiment
 
@@ -26,7 +48,7 @@ Alternatively run `docker compose up --build` from this directory.
 2. Pause to inspect a window. The time axis is relative to the first sample in the window. Click a legend to toggle a trace.
 3. Choose MAINS_60HZ and inspect the notch coefficients. Toggle bypass and apply to compare identical seeded trials. Applying a design resets the stream, clock and filter state.
 4. In Source, change the waveform, amplitude, frequency, seed, noise, sampling rate or FFT length. The generator and filter frequencies must be below Nyquist.
-5. Export CSV to save the current raw and filtered window with simulation timestamps. The console lists local session events.
+5. Use **Export CSV** to save the displayed window. For a continuous take, resume the simulation, select **Start recording**, let the signal run, then select **Finish recording**. Open **Recordings**, choose the saved take and replay it or download its CSV.
 
 ## Hardware laboratory
 
@@ -126,7 +148,7 @@ The FFT uses a periodic Hann window and reports single-sided peak amplitude in d
 
 Install the Python requirements in a virtual environment. Run `python -m unittest discover -s tests -v` and `python -m uvicorn backend.server:app --port 8765`. With Node 22+ and npm, run `npm ci` and `npm run dev` inside frontend. Vite proxies /api to the backend. Run `npm run build` to refresh frontend/dist before deployment.
 
-## Phase coverage
+## Original five development phases
 
 | Phase | Current coverage |
 |---|---|
