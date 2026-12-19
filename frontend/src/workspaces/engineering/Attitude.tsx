@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 export type Pose={seconds:number[],quaternions:number[][]};
-export function Attitude({pose}:{pose:Pose}){
+export function Attitude({pose,cursor,onSeek}:{pose:Pose,cursor?:number,onSeek?:(i:number)=>void}){
  const [index,setIndex]=useState(0),ref=useRef<HTMLCanvasElement>(null);
- const i=Math.min(index,pose.seconds.length-1);
+ const i=Math.min(cursor??index,pose.seconds.length-1);
  useEffect(()=>{
   const el=ref.current!;
   const draw=()=>{
@@ -24,5 +24,5 @@ export function Attitude({pose}:{pose:Pose}){
   };
   draw();const ro=new ResizeObserver(draw);ro.observe(el);return()=>ro.disconnect()
  },[pose,i]);
- return <section className="card labPlot"><div className="cardhead"><h3>Body orientation</h3><small className="end">{pose.seconds[i].toFixed(2)} s</small></div><canvas ref={ref} role="img" aria-label="Quaternion-derived body orientation"/><label className="poseSlider">Time <input aria-label="Orientation time" type="range" min={0} max={pose.seconds.length-1} value={i} onChange={e=>setIndex(+e.target.value)}/></label></section>
+ return <section className="card labPlot"><div className="cardhead"><h3>Body orientation</h3><small className="end">{pose.seconds[i].toFixed(2)} s</small></div><canvas ref={ref} role="img" aria-label="Quaternion-derived body orientation"/><label className="poseSlider">Time <input aria-label="Orientation time" type="range" min={0} max={pose.seconds.length-1} value={i} onChange={e=>(onSeek??setIndex)(+e.target.value)}/></label></section>
 }

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.EIE_CHROME||undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  try{
- const ctx=await browser.newContext({viewport:{width:1600,height:950},permissions:['microphone']});
+ const ctx=await browser.newContext({viewport:{width:1600,height:950}});
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));p.setDefaultTimeout(10000);
  await p.goto(process.env.EIE_TEST_URL);await p.locator('.tabbar').getByRole('button',{name:'Labs',exact:true}).click();
  const tab=s=>p.locator('.labTabs').getByRole('button',{name:s,exact:true});
@@ -22,9 +22,8 @@ const assert=require('node:assert/strict');
  await tab('Audio DSP').click();await p.getByRole('heading',{name:'Output spectrogram'}).waitFor();
  await p.getByLabel('WAV clip').setInputFiles(process.env.EIE_TEST_WAV);await p.getByRole('status').filter({hasText:require('node:path').basename(process.env.EIE_TEST_WAV)}).waitFor();await run('audio/clip');
  const download=p.waitForEvent('download');await p.getByText('Download WAV',{exact:true}).click();assert.equal((await download).suggestedFilename(),'workbench-audio.wav');
- await p.getByRole('button',{name:'Capture mic · 5 s'}).click();await p.getByText('Microphone clip',{exact:true}).waitFor();await run('audio/clip');
  await p.setViewportSize({width:390,height:844});await tab('Motor vibration').click();await p.getByRole('heading',{name:'Shaft orders'}).waitFor();
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- assert.deepEqual(errors,[]);console.log('Five labs, imported IMU, quaternion scrubber, PID and modulation edits, WAV input/export, virtual microphone capture and mobile layout passed.');
+ assert.deepEqual(errors,[]);console.log('Five labs, imported IMU, quaternion scrubber, PID and modulation edits, WAV input/export, mobile layout passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

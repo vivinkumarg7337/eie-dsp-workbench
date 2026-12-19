@@ -12,7 +12,7 @@ from py_dsp.transforms.spectrum import spectrum
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    fs: Literal[1000, 2000, 4000, 8000] = 2000
+    fs: Literal[100, 200, 500, 1000, 2000, 4000, 8000] = 2000
     expression:str=Field("sin(2*pi*f*t)",max_length=200)
     mix_frequency:float=Field(50,gt=0)
     mix_gain:float=Field(0,ge=0,le=10)
@@ -37,12 +37,13 @@ class Settings(BaseModel):
     block_size:int=Field(32,ge=8,le=512)
     display_hz:Literal[20,30,60]=30
     window: Literal["hann","hamming","blackman","boxcar"] = "hann"
+    compare_fft: bool = False
     fft: Literal[512, 1024, 2048, 4096] = 1024
 
     engine: Literal["python","cpp"] = "python"
     port_number: int = Field(9876,ge=1024,le=65535)
     channel: int = Field(0,ge=0,le=31)
-    source: Literal["simulator", "esp32", "stm32","udp","tcp","microphone"] = "simulator"
+    source: Literal["simulator", "esp32", "stm32", "serial","udp","tcp"] = "simulator"
     port: str = Field("", max_length=256)
     baud: Literal[115200, 230400, 250000, 460800, 921600] = 460800
     blocks: list[Block] = Field(default_factory=lambda: [Block(kind="filter")], max_length=12)
@@ -59,11 +60,9 @@ class Settings(BaseModel):
             raise ValueError("Mixer frequency must be below Nyquist.")
         if self.wave=="multitone" and 3*self.frequency>=self.fs/2:
             raise ValueError("Third tone must be below Nyquist.")
-        if self.source=="microphone" and self.fs!=8000:
-            raise ValueError("Live microphone requires 8000 Hz.")
         if sum(b.kind == "filter" for b in self.blocks) > 1:
             raise ValueError("The inspector controls one filter block per pipeline.")
-        if self.source in ("esp32","stm32") and not self.port:
+        if self.source in ("esp32","stm32","serial") and not self.port:
             raise ValueError("Select a serial port.")
         return self
 
@@ -90,7 +89,10 @@ class Stream:
 
     def packet(self, end_time, start):
         db = spectrum(self.raw,self.config.window)
-        payload = np.concatenate((self.raw, self.filtered, db)).astype("<f4").tobytes()
+        fields = [self.raw, self.filtered, db]
+        if self.config.compare_fft:
+            fields.append(spectrum(self.filtered, self.config.window))
+        payload = np.concatenate(fields).astype("<f4").tobytes()
         return struct.pack("<dIIf", end_time, len(self.raw), len(db),
                            (time.perf_counter()-start)*1000) + payload
 

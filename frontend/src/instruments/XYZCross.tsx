@@ -71,7 +71,7 @@ export function XYZCross({rows}:{rows:number[][]}){
  {result?<><p>{result.count} Hann windows · 50% overlap · Positive phase indicates the response leads the reference.</p>
  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,250px),1fr))',gap:12}}>
  {['Cross-spectrum (units²/Hz)','Coherence','Phase (degrees)'].map((label,i)=><div key={label} style={{height:220}}><Chart traces={[{data:result.data.map(row=>row[i+1]),color:['#38dae0','#c39aff','#ffba61'][i]}]} xMax={result.fs/2} yMin={i===2?-180:0} yMax={i===0?Math.max(1e-15,...result.data.map(r=>r[1]))*1.05:i===1?1:180} xLabel="Frequency (Hz)" yLabel={label}/></div>)}</div>
- <XYZNyquist bins={result.transfer} spectra={result.data} power={result.referencePower}/>
+ <XYZNyquist bins={result.transfer} coherence={result.data.map(r=>r[2])} power={result.referencePower}/>
  <XYZPoleZero rows={rows} a={first} b={second}/>
  <XYZTransfer bins={result.transfer}/>
  <XYZResponses bins={result.transfer} power={result.referencePower} fs={result.fs}/>

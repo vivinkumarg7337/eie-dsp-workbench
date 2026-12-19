@@ -1,4 +1,3 @@
-import {LiveVoice} from './LiveVoice';
 import {memo,useEffect,useRef,useState} from 'react';
 import {Activity,AudioWaveform,Box,FlaskConical,Play,Radio,Settings2,TrendingUp} from 'lucide-react';
 import {Equation} from '../../components/Equation';
@@ -37,7 +36,6 @@ function Panel({lab,fields,example}:{lab:Lab,fields:Record<string,Field>,example
  }
  useEffect(()=>{void analyze();if(lab==='vibration'){fetch('/api/recordings').then(r=>r.json()).then(setTakes).catch(()=>setError('Could not load recordings.'))}return()=>ctl.current?.abort()},[]);
  return <div className="labWorkspace"><div className="labOutput">
- {lab==='audio'&&<LiveVoice/>}
  {result&&<>{lab==='math'&&<Equation name={String(params.operation)}/>}<div className="labMetrics">{result.metrics.map(m=><div key={m.name}><small>{m.name}</small><b>{format(m.value)} <em>{m.unit}</em></b></div>)}</div>
  {result.wav&&<div className="labPlayback"><audio controls aria-label="Processed audio" src={'data:audio/wav;base64,'+result.wav}/><a download="workbench-audio.wav" href={'data:audio/wav;base64,'+result.wav}>Download WAV</a></div>}
  <div className="labPlots">{result.pose&&<Attitude pose={result.pose}/>} {result.plots.map(p=><Instrument key={p.title} data={p}/>)}{result.heat&&<Spectrogram heat={result.heat}/>}</div>

@@ -1,9 +1,9 @@
 import {useState} from 'react';
 import {measureMargins} from './xyzMargins';
 
-export function XYZNyquist({bins,spectra,power}:{bins:number[][],spectra:number[][],power:Float64Array}){
+export function XYZNyquist({bins,coherence,power}:{bins:number[][],coherence:number[],power?:Float64Array}){
  const [minimum,setMinimum]=useState(.5),[open,show]=useState(false);
- const {usable,crossings}=open?measureMargins(bins,spectra.map(r=>r[2]),power,minimum):{usable:[],crossings:[]};
+ const {usable,crossings}=open?measureMargins(bins,coherence,power,minimum):{usable:[],crossings:[]};
  const extent=Math.max(1,...bins.filter((_,i)=>usable[i]).map(r=>Math.max(Math.abs(r[1]),Math.abs(r[2]))));
  const scale=90/extent;
  const path=(sign:number)=>bins.map((r,i)=>usable[i]?(usable[i-1]?'L':'M')+r[1]*scale+' '+(-sign*r[2]*scale):'').join(' ');

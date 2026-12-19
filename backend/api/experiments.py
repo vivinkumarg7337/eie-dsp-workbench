@@ -1,4 +1,5 @@
 """Immutable experiment revisions and bounded, timestamp-preserving take playback."""
+from typing import Literal
 import io
 import json
 import os
@@ -17,6 +18,7 @@ import scipy
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel,Field
 from scipy.io import savemat
+from backend.pipeline.shot_analysis import harmonic_fit
 from backend.pipeline.stream import Settings
 from backend.recorder.library import directory,path_for
 from py_dsp.filters.design import design
@@ -77,6 +79,32 @@ def take_db(key):
     if not p.is_file():
         raise HTTPException(404,"Recording not found")
     return sqlite3.connect(p.as_uri()+"?mode=ro",uri=True)
+
+
+@router.get("/recordings/{key}/shot")
+def shot(key:UUID):
+    with closing(take_db(key)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='trigger_info'").fetchone():
+            return None
+        spec = json.loads(db.execute("SELECT spec FROM trigger_info").fetchone()[0])
+        rows = db.execute("SELECT * FROM samples ORDER BY rowid").fetchall()
+        settings = json.loads(db.execute("SELECT settings FROM info").fetchone()[0])
+        return dict(spec=spec, rows=rows, fs=settings["fs"])
+
+
+@router.get("/recordings/{key}/shot/harmonics")
+def shot_harmonics(key:UUID, fundamental:float=Query(gt=0), channel:Literal["raw","output"]="raw"):
+    capture = shot(key)
+    if capture is None:
+        raise HTTPException(404,"Single-shot capture required")
+    rows = np.asarray(capture["rows"])
+    t = rows[:,1] - rows[0,1]
+    y = rows[:,2 if channel=="raw" else 3]
+    nyquist = capture["fs"]/2
+    try:
+        return harmonic_fit(t, y, fundamental, nyquist)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
 
 
 @router.get("/recordings/{key}/window")

@@ -1,13 +1,37 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EIE phone microphone</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EIE phone IMU</title>
 <style>body{background:#10182b;color:white;font:1.1rem system-ui;max-width:32rem;margin:12vh auto;padding:1.5rem}button{padding:.8rem;margin:.4rem}</style>
-<h1>Phone microphone</h1><p id="instructions">Keep this page open while speaking.</p><button id="start">Send microphone</button><button id="stop" disabled>Disconnect</button><p id="status" role="status">Ready to pair</p><small id="motionStatus"></small>
+<h1>Phone IMU</h1><p id="instructions">Send acceleration and angular velocity to Devices.</p><button id="start">Send motion</button><button id="stop" disabled>Disconnect</button><p id="status" role="status">Ready to pair</p><small id="motionStatus"></small>
+<section><h2>Camera snapshot</h2>
+<video muted playsinline autoplay style="width:100%"></video>
+<button id="camera">Open camera</button><button id="snap" disabled>Send snapshot</button>
+<button id="closeCamera" disabled>Close camera</button></section>
 <script>
-const motionOnly=__MOTION_ONLY__,combined=__COMBINED__, key=location.hash.slice(1),client=crypto.randomUUID();
+const video=document.querySelector('video'),camera=document.querySelector('#camera'),snap=document.querySelector('#snap'),closeCamera=document.querySelector('#closeCamera');
+camera.onclick=async()=>{
+ try{
+  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  camera.disabled=true;closeCamera.disabled=false;
+  if(!socket){start.disabled=false;stop.disabled=false;connect()}
+ }catch(error){status.textContent=String(error)}
+};
+video.onloadeddata=()=>{snap.disabled=false};
+closeCamera.onclick=()=>{
+ video.srcObject?.getTracks().forEach(track=>track.stop());
+ video.srcObject=null;camera.disabled=false;snap.disabled=closeCamera.disabled=true;
+};
+snap.onclick=()=>{
+ if(socket?.readyState!==1){status.textContent='Waiting for connection';return}
+ const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;
+ const ctx=canvas.getContext('2d'),scale=Math.min(320/video.videoWidth,240/video.videoHeight);
+ const w=video.videoWidth*scale,h=video.videoHeight*scale;
+ ctx.drawImage(video,(320-w)/2,(240-h)/2,w,h);
+ socket.send(ctx.getImageData(0,0,320,240).data.buffer);
+ status.textContent='Snapshot sent';
+};
+const key=location.hash.slice(1),client=crypto.randomUUID();
 history.replaceState(null,'',location.pathname);
 const status=document.querySelector('#status'),start=document.querySelector('#start'),stop=document.querySelector('#stop');
-if(combined)document.querySelector('#instructions').textContent='Send voice and six-axis motion to your paired workbench. Keep this page open.';
-if(motionOnly){document.querySelector('h1').textContent='Phone IMU';start.textContent='Send motion';instructions.textContent='Send acceleration and rotation to the Devices recorder.'}
-let stream,peer,socket,retry,attempt=0,seq=0,ended=false;
+let socket,retry,attempt=0,seq=0,ended=false;
 function motion(e){
  const a=e.accelerationIncludingGravity,r=e.rotationRate;
  if(!a||!r||![a.x,a.y,a.z,r.beta,r.gamma,r.alpha].every(Number.isFinite)){
@@ -19,11 +43,10 @@ function motion(e){
 }
 function release(){
  const ws=socket;socket=null;if(ws){ws.onclose=null;ws.close()}
- if(peer){peer.onconnectionstatechange=null;peer.close();peer=null}
 }
 function finish(message){
- ended=true;clearTimeout(retry);if(socket?.readyState===1)socket.send(JSON.stringify({bye:true}));
- release();window.removeEventListener('devicemotion',motion);stream?.getTracks().forEach(t=>t.stop());
+ ended=true;closeCamera.click();camera.disabled=true;start.disabled=true;clearTimeout(retry);if(socket?.readyState===1)socket.send(JSON.stringify({bye:true}));
+ release();window.removeEventListener('devicemotion',motion);
  status.textContent=message;stop.disabled=true;
 }
 function reconnect(){
@@ -33,30 +56,16 @@ function reconnect(){
 }
 function connect(){
  if(ended)return;
- const ws=new WebSocket('wss://'+location.host+'/signal'),pc=motionOnly?null:new RTCPeerConnection();
- socket=ws;peer=pc;pc?.addTrack(stream.getAudioTracks()[0],stream);
- ws.onopen=async()=>{try{
-  ws.send(JSON.stringify({key,client}));if(!pc){attempt=0;status.textContent="Sending motion";return}await pc.setLocalDescription(await pc.createOffer());
-  if(socket===ws)ws.send(JSON.stringify({sdp:pc.localDescription}));
- }catch{if(socket===ws)reconnect()}};
- if(pc)pc.onicecandidate=e=>{if(e.candidate&&socket===ws&&ws.readyState===1)ws.send(JSON.stringify({ice:e.candidate}))};
- const early=[];
- ws.onmessage=async e=>{try{
-  const msg=JSON.parse(e.data);
-  if(msg.ping!==undefined){ws.send(JSON.stringify({pong:msg.ping}));return}
-  if(msg.sdp){await pc.setRemoteDescription(msg.sdp);for(const c of early)await pc.addIceCandidate(c);early.length=0}
-  if(msg.ice){if(pc.remoteDescription)await pc.addIceCandidate(msg.ice);else early.push(msg.ice)}
- }catch{if(socket===ws)reconnect()}};
- if(pc)pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected'){attempt=0;status.textContent='Sending voice'}if(pc.connectionState==='failed')reconnect()};
+ const ws=new WebSocket('wss://'+location.host+'/signal');
+ socket=ws;
+ ws.onopen=()=>{ws.send(JSON.stringify({key,client}));attempt=0;status.textContent='Phone connected'};
  ws.onclose=e=>{if(socket!==ws)return;if(e.code===1008||e.code===1001)finish('Session closed. Pair again.');else reconnect()};
 }
 start.onclick=async()=>{start.disabled=true;try{
  if(!key)throw Error('Open the full pairing link.');
- if((combined||motionOnly)&&(!window.DeviceMotionEvent||(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')))throw Error('Motion permission required for joint capture.');
- if(!motionOnly)stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
- if(stream)stream.getAudioTracks()[0].onended=()=>finish('Microphone disconnected.');
- if(combined||motionOnly)window.addEventListener('devicemotion',motion);
- status.textContent='Connecting…';stop.disabled=false;connect();
+ if((!window.DeviceMotionEvent||(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')))throw Error('Motion permission required to send IMU readings.');
+ window.addEventListener('devicemotion',motion);
+ stop.disabled=false;if(!socket)connect();
 }catch(e){status.textContent=String(e);start.disabled=false}};
 stop.onclick=()=>finish('Disconnected');window.addEventListener('pagehide',()=>finish('Disconnected'));
 </script></html>

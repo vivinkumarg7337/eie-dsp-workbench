@@ -12,6 +12,9 @@ class Layout(BaseModel):
     model_config = ConfigDict(extra='forbid')
     dock: Literal['left', 'right', 'bottom'] = 'right'
     spectrumFirst: bool = False
+    split: int = Field(50, ge=25, le=75)
+    scopeHeight: int = Field(260, ge=160, le=640)
+    fftHeight: int = Field(260, ge=160, le=640)
 
 
 class Project(BaseModel):

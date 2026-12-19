@@ -2,7 +2,7 @@ import {memo,useEffect,useRef,useState} from 'react';
 export type Series={name:string,x:number[],y:number[],mode:string};
 export type Plot={title:string,xlabel:string,ylabel:string,series:Series[],log:boolean};
 export type Heat={values:number[][],end:number,nyquist:number};
-const colors=['#60e0d0','#eab361','#ac90ed','#71aff3'];
+const colors=['#13caff','#eab361','#ac90ed','#71aff3'];
 const number=(n:number)=>Math.abs(n)>=1000?(n/1000).toPrecision(3)+'k':Number(n.toPrecision(3)).toString();
 function useSize(){
  const ref=useRef<HTMLCanvasElement>(null),[size,setSize]=useState([0,0]);
@@ -22,7 +22,7 @@ export const Instrument=memo(function Instrument({data}:{data:Plot}){
   let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
   for(const s of data.series)for(let i=0;i<s.x.length;i++){const x=tx(s.x[i]),y=s.y[i];xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)}
   if(xmin===xmax){xmin-=.5;xmax+=.5}const pad=(ymax-ymin||1)*.08;ymax+=pad;ymin-=pad;
-  ctx.strokeStyle='#2a3445';ctx.fillStyle='#a1b0c4';ctx.lineWidth=.7;
+  ctx.strokeStyle='#1b3956';ctx.fillStyle='#bfd6f0';ctx.lineWidth=.7;
   for(let i=0;i<=4;i++){
    const x=l+i*(r-l)/4,y=t+i*(b-t)/4;
    ctx.beginPath();ctx.moveTo(x,t);ctx.lineTo(x,b);ctx.moveTo(l,y);ctx.lineTo(r,y);ctx.stroke();

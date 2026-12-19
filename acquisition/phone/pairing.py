@@ -7,7 +7,6 @@ import base64
 import io
 import qrcode
 import qrcode.image.svg
-from .take import MotionTake
 import socket
 import os
 import secrets
@@ -24,11 +23,6 @@ router = APIRouter()
 
 
 
-@router.websocket("/api/voice/phone")
-async def pair(desktop: WebSocket):
-    await session(desktop)
-
-
 @router.websocket("/api/devices/phone-imu/{udp_port}")
 async def pair_imu(desktop: WebSocket, udp_port: int):
     if not 1024 <= udp_port <= 65535:
@@ -37,7 +31,7 @@ async def pair_imu(desktop: WebSocket, udp_port: int):
     await session(desktop, udp_port)
 
 
-async def session(desktop, udp_port=None):
+async def session(desktop, udp_port):
     page = Path(__file__).with_name("sender.html")
     origin = urlsplit(desktop.headers.get("origin", ""))
     if origin.hostname not in {"localhost", "127.0.0.1", "::1"} or origin.netloc != desktop.headers.get("host"):
@@ -47,14 +41,12 @@ async def session(desktop, udp_port=None):
     config = Path(os.environ.get("EIE_PHONE_CONFIG", "~/.config/eie-dsp/phone")).expanduser()
     token = secrets.token_urlsafe(24)
     owner = None
-    combined = desktop.query_params.get("imu") == "1" and udp_port is None
-    take = None
     peer = None
     sender = None
 
     async def route(conn, req):
         if urlsplit(req.path).path == "/":
-            response = conn.respond(HTTPStatus.OK, page.read_text().replace("__COMBINED__", "true" if combined else "false").replace("__MOTION_ONLY__", "true" if udp_port else "false"))
+            response = conn.respond(HTTPStatus.OK, page.read_text())
             del response.headers["Content-Type"]
             response.headers["Content-Type"] = "text/html; charset=utf-8"
             response.headers["Cache-Control"] = "no-store"
@@ -63,7 +55,7 @@ async def session(desktop, udp_port=None):
             return conn.respond(HTTPStatus.NOT_FOUND, "Unknown route")
 
     async def incoming(conn):
-        nonlocal owner, peer, take
+        nonlocal owner, peer
         finished = False
         try:
             key = await asyncio.wait_for(conn.recv(), 8)
@@ -83,8 +75,12 @@ async def session(desktop, udp_port=None):
             if udp_port:
                 await desktop.send_json({"connected": True})
             async for msg in conn:
-                if peer is not conn or not isinstance(msg, str):
+                if peer is not conn:
                     break
+                if isinstance(msg, bytes):
+                    if len(msg) == 320 * 240 * 4:
+                        await desktop.send_bytes(msg)
+                    continue
                 event = json.loads(msg)
                 if "bye" in event:
                     finished = True
@@ -105,22 +101,11 @@ async def session(desktop, udp_port=None):
                         break
                     bind = os.environ.get("EIE_SENSOR_BIND", "127.0.0.1")
                     sender.sendto(msg.encode("ascii"), ("127.0.0.1" if bind=="0.0.0.0" else bind, udp_port))
-                else:
-                    if "motion" in event:
-                        if combined:
-                            if take is None:
-                                take = MotionTake()
-                            if take.append(event["motion"]) and (take.count==1 or take.count%16==0):
-                                await desktop.send_json({"take":take.key,"samples":take.count})
-                    elif "sdp" in event or "ice" in event or "pong" in event:
-                        await desktop.send_text(msg)
         except (ValueError, AttributeError, TypeError, asyncio.TimeoutError, ConnectionClosed, WebSocketDisconnect):
             pass
         finally:
             if peer is conn:
                 peer = None
-                if take:
-                    take.db.commit()
                 with suppress(WebSocketDisconnect, RuntimeError):
                     await desktop.send_json({"ended": True} if finished else {"retry": True})
 
@@ -133,7 +118,7 @@ async def session(desktop, udp_port=None):
         if udp_port:
             sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         async with serve(incoming, host, port, ssl=tls, origins=[url], process_request=route,
-                         max_size=32768, max_queue=4, server_header=None):
+                         max_size=320 * 240 * 4, max_queue=4, server_header=None):
             link = url+"/?session="+secrets.token_hex(6)+"#"+token
             image = io.BytesIO()
             qrcode.make(link,image_factory=qrcode.image.svg.SvgPathImage).save(image)
@@ -155,8 +140,6 @@ async def session(desktop, udp_port=None):
     except (OSError, ValueError) as exc:
         await desktop.send_json({"error":"Phone pairing unavailable. Run the phone certificate setup and check that the Wi-Fi address and port are available. "+str(exc)})
     finally:
-        if take:
-            take.close()
         if sender:
             sender.close()
         try:

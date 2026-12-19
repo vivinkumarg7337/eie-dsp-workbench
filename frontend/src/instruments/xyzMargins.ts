@@ -1,8 +1,8 @@
 type Crossing={hz:number,margin:number,kind:'Gain'|'Phase'};
 
-export function measureMargins(bins:number[][],coherence:number[],power:Float64Array,minCoherence:number){
- const floor=Math.max(...power)*1e-8;
- const usable=bins.map((row,i)=>power[i]>0&&power[i]>=floor&&coherence[i]>=minCoherence&&Number.isFinite(row[1])&&Number.isFinite(row[2]));
+export function measureMargins(bins:number[][],coherence:number[],power:Float64Array|undefined,minCoherence:number){
+ const floor=power?Math.max(...power)*1e-8:0;
+ const usable=bins.map((row,i)=>(!power||(power[i]>0&&power[i]>=floor))&&coherence[i]>=minCoherence&&Number.isFinite(row[1])&&Number.isFinite(row[2]));
  const crossings:Crossing[]=[];
  const add=(kind:Crossing['kind'],hz:number,margin:number)=>{
   if(!crossings.some(c=>c.kind===kind&&Math.abs(c.hz-hz)<1e-9*Math.max(1,hz)))crossings.push({kind,hz,margin});

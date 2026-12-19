@@ -11,3 +11,4 @@ psutil>=5.9,<8
 paho-mqtt==2.1.0
 bleak==1.1.1
 qrcode>=7.4,<9
+opencv-python-headless>=4.6,<5

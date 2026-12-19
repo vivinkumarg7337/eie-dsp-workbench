@@ -1,4 +1,5 @@
 """Synchronized XYZ capture. Each committed row is one complete sensor packet."""
+from typing import Literal
 import asyncio
 import time
 import json
@@ -8,11 +9,15 @@ import math
 import os
 import socket
 import sqlite3
-from contextlib import closing
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from contextlib import closing, ExitStack
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
+from backend.pipeline.shot_analysis import imu_analysis, imu_pair_spectrum
+from backend.pipeline.trigger import SingleShot, TriggerSpec
 from backend.pipeline.xyz_graph import XYZGraph
 from acquisition.serial.device import SerialSource
 from backend.recorder.library import directory
@@ -69,6 +74,47 @@ def metadata(key: UUID):
             raise HTTPException(404,"Legacy XYZ recording")
         return json.loads(db.execute("SELECT data FROM device_info").fetchone()[0])
 
+ImuAxis = Literal["ax","ay","az","gx","gy","gz"]
+
+
+def shot_channels(key, axes):
+    info = metadata(key)
+    trigger = info.get("trigger")
+    if not trigger or info.get("profile") != "imu6":
+        raise HTTPException(404, "A triggered six-axis IMU recording is required")
+    with closing(database(key)) as db:
+        schema = db.execute("PRAGMA table_info(samples)").fetchall()
+        columns = [schema[4+info["channels"].index(axis)][1] for axis in axes]
+        fields = ", ".join('"'+name.replace('"','""')+'"' for name in columns)
+        rows = db.execute(f"SELECT device_time_us, {fields} FROM samples ORDER BY rowid").fetchall()
+    return trigger, tuple(zip(*rows))
+
+
+@router.get("/devices/{key}/shot-analysis")
+def device_shot_analysis(key: UUID, axis: ImuAxis,
+                         fundamental: float | None = Query(None, gt=0, allow_inf_nan=False)):
+    trigger, (times, values) = shot_channels(key, [axis])
+    return imu_analysis(times, values, trigger["pre"], fundamental)
+
+
+@router.get("/devices/{key}/model-input")
+def device_model_input(key: UUID, reference: ImuAxis, response: ImuAxis):
+    if reference == response:
+        raise HTTPException(422, "Select two different axes.")
+    _, (times, x, y) = shot_channels(key, [reference, response])
+    return list(zip(times, x, y))
+
+
+@router.get("/devices/{key}/shot-pair")
+def device_shot_pair(key: UUID, reference: ImuAxis, response: ImuAxis, window: int = 0):
+    if reference == response:
+        raise HTTPException(422, "Select two different axes.")
+    if window not in (0,8,16,32,64,128,256,512,1024):
+        raise HTTPException(422, "Unsupported Welch window.")
+    _, (times, x, y) = shot_channels(key, [reference, response])
+    return imu_pair_spectrum(times, x, y, window)
+
+
 def database(key):
     path = folder() / f"{key}.db"
     if not path.exists():
@@ -104,9 +150,11 @@ def iter_rows(db):
 
 @router.websocket("/devices/capture")
 @router.websocket("/capture")
-async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: str = "", baud: int = 115200, graph: str = "[]", profile: str = "imu6", device_id: str = "imu-1", cutoff: float = 5, rate: float = 100, filtered: bool = True, session: UUID | None = None):
+async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: str = "", baud: int = 115200, graph: str = "[]", profile: str = "imu6", device_id: str = "imu-1", cutoff: float = 5, rate: float = 100, filtered: bool = True, session: UUID | None = None, trigger_axis: str | None = None, edge: str = "rising", level: float = 0, pre: int = 10, post: int = 89):
     await ws.accept()
     if source in ("sdr","daq") and ws.url.path.endswith("/devices/capture"):
+        if trigger_axis is not None:
+            return await ws.close(1008,"Trigger requires a six-axis IMU")
         from backend.api.instrument_capture import capture as instrument_capture
         return await instrument_capture(ws,source,rate,device_id,filtered,cutoff,session)
     ble = None
@@ -124,10 +172,16 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
         channels = profiles.get(profile) if named else ("X","Y","Z")
         if not channels or not 1<=rate<=100000 or not device_id.strip() or len(device_id)>80:
             raise ValueError("Invalid profile or device ID")
+        shot = None
+        if trigger_axis is not None:
+            if not named or profile != "imu6" or trigger_axis not in channels or session:
+                raise ValueError("Trigger requires a single six-axis IMU device")
+            spec = TriggerSpec(edge=edge, level=level, pre=pre, post=post)
+            shot = SingleShot(spec, value_index=4 + channels.index(trigger_axis), gap_index=3)
         if named:
             graph = json.dumps([dict(op="lowpass",a=name,value=cutoff,fs=rate) for name in channels] if filtered else [])
         pipeline = XYZGraph(graph,channels)
-        if source not in ("sim","udp","esp32","stm32","mqtt","ros2","ble") or not 1024 <= port <= 65535:
+        if source not in ("sim","udp","esp32","stm32","serial","mqtt","ros2","ble") or not 1024 <= port <= 65535:
             raise ValueError("Invalid capture settings")
         if source=="ble":
             from urllib.parse import urlsplit
@@ -162,7 +216,7 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
             if not isinstance(config,dict):
                 raise ValueError("Invalid MQTT configuration")
             subscriber=Subscriber(config,channels)
-        if source in ("esp32","stm32"):
+        if source in ("esp32","stm32","serial"):
             if baud not in (9600,57600,115200,230400,460800,921600):
                 raise ValueError("Unsupported baud rate")
             uart = SerialSource(device,baud)
@@ -173,7 +227,11 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
         destination = folder()/"devices" if named else folder()
         destination.mkdir(exist_ok=True,parents=True)
         key = uuid4()
-        with closing(sqlite3.connect(destination/f"{key}.db")) as db:
+        with ExitStack() as files:
+            final_path = destination / f"{key}.db"
+            # Only publish a triggered take once the entire window is committed.
+            path = Path(files.enter_context(TemporaryDirectory(dir=destination))) / final_path.name if shot else final_path
+            db = files.enter_context(closing(sqlite3.connect(path)))
             if named:
                 labels=list(channels)+([name+"_lp" for name in channels] if filtered else [])
                 units=["m/s²" if name.startswith("a") else "rad/s" for name in labels]
@@ -202,7 +260,7 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
                 from backend.api.device_sessions import attach
                 attach(session,device_id,key)
                 attached = True
-            await ws.send_json({"key":str(key)})
+            await ws.send_json({"armed":True} if shot else {"key":str(key)})
             previous = peer = None
             tick = seq = 0
             while True:
@@ -210,6 +268,7 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
                 if command == "stop":
                     break
                 rows = []
+                boundaries = set()
                 lines = []
                 if uart:
                     data = uart.device.read(min(uart.device.in_waiting,65536))
@@ -232,6 +291,8 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
                         if previous and (not 0<step<2**31 or not 0<dt<2**31):
                             continue
                         elapsed=previous[2]+dt if previous else tick
+                        if switched:
+                            boundaries.add(len(rows))
                         rows.append((seq,elapsed,arrival,step-1,*axes,*pipeline.process(axes,switched or step>1)))
                         previous=seq,tick,elapsed
                         ble_generation=generation
@@ -240,6 +301,8 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
                         ns=extra[0]*10**9+extra[1]
                         gap=seq-previous[0]-1 if previous else seq
                         reset=previous and (ns<=previous[1] or extra[2]!=previous[2] or (extra[-2] is not None and previous[3] is not None and extra[-2:]<previous[3]))
+                        if reset:
+                            boundaries.add(len(rows))
                         derived=pipeline.process(axes,gap or reset)
                         rows.append((seq,ns//1000,arrival,gap,*axes,*derived,*extra))
                         previous=(seq,ns,extra[2],extra[-2:] if extra[-2] is not None else None)
@@ -288,6 +351,25 @@ async def capture(ws: WebSocket, source: str = "sim", port: int = 9100, device: 
                     if not sock and not uart and not subscriber:
                         seq += 1
                         tick += round(1e6/rate) if named else 20000
+                if shot:
+                    for index, row in enumerate(rows):
+                        if index in boundaries:
+                            shot = SingleShot(spec, value_index=4 + channels.index(trigger_axis), gap_index=3)
+                        captured = shot.feed((row,))
+                        if captured is None:
+                            continue
+                        info["trigger"] = dict(**spec.model_dump(), axis=trigger_axis, sequence=captured[pre][0],
+                                               device_time_us=captured[pre][1])
+                        with db:
+                            db.executemany(insert, captured)
+                            db.execute("UPDATE device_info SET data=?", (json.dumps(info),))
+                        db.close()
+                        path.replace(final_path)
+                        await ws.send_json({"complete":str(key),"rows":captured[-512:]})
+                        await ws.close()
+                        return
+                    await ws.send_json({"rows":rows})
+                    continue
                 with db:
                     db.executemany(insert,rows)
                 await ws.send_json({"rows":rows,**({"ble":ble.report()} if ble else {}),**({"ros":ros.report()} if ros else {}),**({"mqtt":subscriber.report()} if subscriber else {})})

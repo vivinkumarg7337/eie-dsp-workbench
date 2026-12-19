@@ -20,7 +20,7 @@ export function Chart({times,traces,xMax,yMin,yMax,xLabel,yLabel,small=false,pea
   el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);ctx.scale(dpr,dpr);
   const lo=manual>0?-manual:yMin,hi=manual>0?manual:yMax;
   const l=small?33:47,r=12,t=small?13:22,b=37,pw=w-l-r,ph=h-t-b;if(ph<1||pw<1)return;
-  ctx.font='10px monospace';ctx.fillStyle='#8e9bb0';ctx.strokeStyle='#283242';ctx.lineWidth=.8;
+  ctx.font='10px monospace';ctx.fillStyle='#bfd6f0';ctx.strokeStyle='#1b3956';ctx.lineWidth=.8;
   for(let i=0;i<=4;i++){
    let y=t+ph*i/4;ctx.beginPath();ctx.moveTo(l,y);ctx.lineTo(w-r,y);ctx.stroke();ctx.textAlign='right';ctx.fillText(compact(hi-(hi-lo)*i/4),l-6,y+3);
    let x=l+pw*i/4;ctx.beginPath();ctx.moveTo(x,t);ctx.lineTo(x,h-b);ctx.stroke();ctx.textAlign=i===4?'right':'center';ctx.fillText(compact(xMax*(range[0]+scale*i/4)),x,h-b+14);
@@ -30,7 +30,7 @@ export function Chart({times,traces,xMax,yMin,yMax,xLabel,yLabel,small=false,pea
   ctx.save();ctx.beginPath();ctx.rect(l,t,pw,ph);ctx.clip();
   for(const trace of all){
    const d=trace.data;if(!d.length)continue;
-   ctx.beginPath();for(let i=0;i<d.length;i++){const fraction=times&&times.length===d.length?(times[i]-times[0])/(times[times.length-1]-times[0]):i/(d.length-1);const x=l+pw*(fraction-range[0])/scale,y=t+(hi-d[i])/(hi-lo)*ph;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+   let connected=false;ctx.beginPath();for(let i=0;i<d.length;i++){if(!Number.isFinite(d[i])){connected=false;continue}const fraction=times&&times.length===d.length?(times[i]-times[0])/(times[times.length-1]-times[0]):i/(d.length-1);const x=l+pw*(fraction-range[0])/scale,y=t+(hi-d[i])/(hi-lo)*ph;connected?ctx.lineTo(x,y):ctx.moveTo(x,y);connected=true}
    ctx.strokeStyle=trace.color;ctx.lineWidth=trace.fill?1.6:1.45;ctx.stroke();
    if(trace.fill){ctx.lineTo(w-r,h-b);ctx.lineTo(l,h-b);ctx.closePath();const g=ctx.createLinearGradient(0,t,0,h-b);g.addColorStop(0,trace.color+'77');g.addColorStop(1,trace.color+'08');ctx.fillStyle=g;ctx.fill()}
   }

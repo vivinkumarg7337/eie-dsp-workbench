@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 
-export function PhoneImu({port}:{port:number}){
+export function PhoneImu({port,onImage}:{port:number,onImage:(image:ArrayBuffer)=>void}){
  const socket=useRef<WebSocket|null>(null);
  const [qr,setQr]=useState('');
  const [link,setLink]=useState(''),[status,setStatus]=useState('');
@@ -8,8 +8,9 @@ export function PhoneImu({port}:{port:number}){
  function connect(){
   if(socket.current)return;
   const ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/devices/phone-imu/'+port);
-  socket.current=ws;setStatus('Pairing…');
+  ws.binaryType='arraybuffer';socket.current=ws;setStatus('Pairing…');
   ws.onmessage=e=>{
+   if(e.data instanceof ArrayBuffer){onImage(e.data);setStatus('Snapshot received');return}
    const msg=JSON.parse(e.data);
    if(msg.url){setLink(msg.url);setQr(msg.qr);setStatus('')}
    if(msg.connected){setStatus('Phone connected');setLink('')}

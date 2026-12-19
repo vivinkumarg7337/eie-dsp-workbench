@@ -9,12 +9,18 @@ MOD = 2**32
 
 
 def ports():
-    devices = {p.device: p.description for p in list_ports.comports()}
-    # Permit a locally configured virtual tty for hardware-in-the-loop tests.
+    devices = []
+    for port in list_ports.comports():
+        # USB bridges often expose their bridge model rather than the target MCU.
+        identity = (f"{port.vid}:{port.pid}:{port.serial_number}:{port.interface or ''}"
+                    if port.serial_number else os.path.realpath(port.device))
+        devices.append(dict(path=port.device, description=port.product or port.description,
+                            identity=identity))
     extra = os.environ.get("EIE_SERIAL_PORT")
-    if extra:
-        devices.setdefault(extra, "Configured serial port")
-    return [{"path": p, "description": d} for p, d in sorted(devices.items())]
+    if extra and os.path.exists(extra) and all(p["path"] != extra for p in devices):
+        devices.append(dict(path=extra, description="Configured serial port", identity=extra))
+    return sorted(devices, key=lambda p: p["path"])
+
 
 
 class PacketDecoder:

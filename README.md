@@ -1,13 +1,25 @@
 # EIE DSP Intelligence Workbench
 
-Capture sensor signals, compare raw and filtered traces, and replay experiments in a local browser. Start with the simulator, then use the same workbench with serial, network, Bluetooth or phone inputs.
+EIE DSP is a local signal-processing laboratory for acquiring sensor data, building visual pipelines and replaying timestamped recordings. Its neon-blue glass interface opens in Hardware mode. Choose Simulation to run without a connected device.
+
+## Explore the workbench
+
+| Task | Workflow |
+|---|---|
+| Try the instruments | Select **Simulation → Workspace → Start simulation**. Compare the oscilloscope and FFT. Drag a **Move** handle onto the other plot, resize it, or choose **Detach** for a live instrument window. Save and load arrangements under **Workspace layout**. |
+| Capture a motion event | In **Devices**, select a six-axis IMU, choose the trigger axis and edge, and set pre- and post-trigger sample counts. **Arm IMU shot** records all six axes around one crossing. |
+| Review a recording | Select **Replay → Devices**, choose the take and click **Replay device**. Use measurement cursors, per-axis FFT and harmonics, or export the device CSV. |
+| Compare two axes | Select a reference and response in shot review. Inspect coherence, phase, Bode plots, group delay, impulse and step estimates, fitted poles and zeros, Nyquist margins, and root locus with adjustable feedback gain. |
+| Build a model | Open **Model Studio** to wire processing blocks, branch signals, undo edits, save a model and run a recording through it. |
+
+See the [user manual](docs/USER-MANUAL.md) for acquisition settings, hardware setup and worked examples.
 
 ## Start the workbench
 
 **Existing installation on your Linux workstation:** run the following and leave the terminal open.
 
 ```sh
-cd /home/vivin-kumar/DSP_WORKSPACE/eie-dsp-workbench
+cd /path/to/eie-dsp-workbench
 ./run.sh
 ```
 
@@ -37,16 +49,23 @@ Open [the local workbench](http://127.0.0.1:8765). Finish any active recording b
 | Record one sensor | **Hardware** to connect, **Pipeline** to filter and **Recordings** to review the take. Follow the [sensor guide](docs/USER-MANUAL.md#connect-and-record-sensors). |
 | Compare X, Y and Z | **XYZ** to branch a signal, compare filter outputs, inspect spectra and estimate the response between two channels. See [three-axis acquisition](docs/USER-MANUAL.md#three-axes-and-branching-filters). |
 | Record an IMU or synchronize devices | **Devices** to configure sources, record a session, align clocks, replay and export. See [ESP32 and MPU6050 wiring and capture](docs/USER-MANUAL.md#six-axis-mpu6050-over-esp32-serial) and [multi-device replay](docs/USER-MANUAL.md#network-devices-bluetooth-and-synchronized-replay). |
-| Filter speech or use a phone microphone | **Labs → Audio DSP → Live voice** to monitor through headphones. See [voice monitoring and Linux call routing](docs/USER-MANUAL.md#live-voice-and-headphone-monitoring). |
 | Generate waveforms or exchange MATLAB data | **Waveforms** for multichannel synthesis and adaptive filters. See the [full manual](docs/USER-MANUAL.md) for waveform import, MAT exchange and optional MATLAB Engine processing. |
 | Reuse an analysis | **Experiments → Portable project** to export signal settings, layout, analysis script and input samples together. |
 | Check streaming performance | Follow the [mixed-device qualification report](docs/PHASE-33.md) to reproduce the recording, replay and CSV checks and compare latency, loss, memory, CPU and frame rate. |
 
+## Phone sensors and OpenCV
+
+Choose **Devices → Phone sensors → Record device → Pair phone IMU**. Scan the QR code to share accelerometer and gyroscope readings or send a camera snapshot. Apply OpenCV filters to images and saved sensor channels. See [pairing and processing](docs/USER-MANUAL.md#wireless-phone-imu) for Wi-Fi setup and export instructions.
+
+## MPU6050 orientation
+
+Select **Devices → Board preset**, record a six-axis take and stop capture. Expand **Kalman & EKF · saved recording** and choose **MPU6050 · 3D EKF**. Select **Estimate recording** to inspect roll, pitch and relative yaw, replay the 3D view or export a timestamped CSV. Heading drifts without an external reference. See [board setup and replay](docs/USER-MANUAL.md#mpu6050-orientation-and-board-presets).
+
 ## First experiment
 
-1. Open ORION_IMU. The source models a 6 Hz motion signal with 60 and 120 Hz interference and Gaussian noise. Values are in arbitrary units.
+1. Select **Simulation** in the header, choose ORION_IMU and click **Start simulation**. The source models a 6 Hz motion signal with 60 and 120 Hz interference and Gaussian noise. Values are in arbitrary units.
 2. Pause to inspect a window. The time axis is relative to the first sample in the window. Click a legend to toggle a trace.
-3. Choose MAINS_60HZ and inspect the notch coefficients. Toggle bypass and apply to compare identical seeded trials. Applying a design resets the stream, clock and filter state.
+3. In Workspace, choose Filter → Add block → Apply pipeline. Set the cutoff in the inspector and apply the settings. Compare the raw and processed waveforms and spectra. See the [board workspace guide](docs/USER-MANUAL.md#board-workspace).
 4. In Source, change the waveform, amplitude, frequency, seed, noise, sampling rate or FFT length. The generator and filter frequencies must be below Nyquist.
 5. Use **Export CSV** to save the displayed window. For a continuous take, resume the simulation, select **Start recording**, let the signal run, then select **Finish recording**. Open **Recordings**, choose the saved take and replay it or download its CSV.
 
@@ -101,12 +120,12 @@ Open **Labs**, select a laboratory and change its experiment settings. **Run exp
 | Sensor fusion | A seeded six-axis motion simulation or an imported IMU CSV. Gyro integration uses quaternion rotations with accelerometer gravity correction. Inspect roll, pitch, relative yaw and quaternion components, or scrub the body-orientation view. The demo includes known reference angles and a simulated 1024-count shaft encoder. |
 | Control systems | A continuous second-order plant with adjustable natural frequency, damping and ideal PID gains in unity negative feedback. Inspect the unit step, open-loop Bode and Nyquist plots, closed-loop poles, state-space matrices and root locus for controller gain multipliers from 0.01 to 30. |
 | Communications | Coherent BPSK, QPSK, 8-PSK, 16-QAM, 2-ASK and orthogonal 2-FSK with 2048 symbols, deterministic noise, matched detection, eye diagrams, BER and RMS EVM. AM, FM and PM provide 1.2 kHz passband simulations and baseband message recovery. Digital noise is specified as Es/N₀; analog noise uses signal power SNR. |
-| Audio DSP | Analyze the two-tone demo, import a WAV, or capture up to five seconds from a browser microphone. Tune the peaking EQ and spectral noise reduction, compare input/output spectra, inspect the STFT, listen to the result and download 16-bit PCM WAV. |
+| Audio DSP | Analyze the two-tone demo, or import a WAV. Tune the peaking EQ and spectral noise reduction, compare input/output spectra, inspect the STFT, listen to the result and download 16-bit PCM WAV. |
 | Motor vibration | Simulate a speed ramp with harmonics and resonant impacts, or select a raw channel from a Phase 2 recording. Inspect shaft orders, envelope spectrum, AC RMS, crest factor, Pearson kurtosis and a configurable crest threshold. |
 
 **IMU imports** use a UTF-8 CSV with columns `time_s,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps`. Use 3–5000 rows, strictly increasing seconds and gaps no larger than 250 ms. The convention is positive Z at rest, body-axis gyro rates in degrees/second and initial level heading zero. When bias calibration is enabled, keep the device stationary for the first second. Gravity provides a tilt reference. Six-axis measurements alone do not provide absolute heading.
 
-**Audio inputs** are mixed to mono and resampled by the browser to 48 kHz. Imported clips are limited to 10 seconds and 16 MiB. Capture needs browser microphone permission on localhost or HTTPS. Click Run experiment after selecting or capturing a clip. Audio processing uses a 512-sample Hann STFT with a 128-sample hop. WAV amplitude is clipped to full scale, with the clipped count displayed.
+**Audio inputs** are mixed to mono and resampled by the browser to 48 kHz. Imported clips are limited to 10 seconds and 16 MiB. Click Run experiment after selecting a clip. Audio processing uses a 512-sample Hann STFT with a 128-sample hop. WAV amplitude is clipped to full scale, with the clipped count displayed.
 
 **Recorded vibration** analyzes the most recent contiguous window of up to 16,384 samples. At least 512 samples are required. Gaps or timing variations larger than 5% of the median interval cause a validation error. Enter the approximate shaft RPM to define the fundamental search band. For simulated speed ramps the order spectrum uses angular resampling from true shaft phase. For recordings without a tachometer the order axis assumes constant speed. Fault threshold flags are descriptive measurements.
 

@@ -10,13 +10,13 @@ export function roots(a:number,b:number,c:number,trim=true):number[][]{
  return q===0?[[0,0],[0,0]]:[[q/a,0],[c/q,0]];
 }
 
-export function identify(rows:number[][],x:number,y:number){
+export function identify(rows:number[][],x:number,y:number,fullShot=false){
  if(rows.length<16)return null;
- const last=rows.length-1,dt=rows[last][1]-rows[last-1][1];
+ const last=rows.length-1,time=fullShot?0:1,dt=fullShot?(rows[last][time]-rows[0][time])/last:rows[last][time]-rows[last-1][time];
  if(dt<=0)return null;
  let start=last;
- while(start>0&&!rows[start][5]&&Math.abs(rows[start][1]-rows[start-1][1]-dt)<=dt*.1)start--;
- if(last-start<15)return null;
+ while(start>0&&!rows[start][5]&&Math.abs(rows[start][time]-rows[start-1][time]-dt)<=dt*.1)start--;
+ if((fullShot&&start!==0)||last-start<15)return null;
  const cols:number[][]=[[],[],[],[],[]],target:number[]=[];
  for(let i=start+2;i<=last;i++){
   const features=[-rows[i-1][y],-rows[i-2][y],rows[i][x],rows[i-1][x],rows[i-2][x]];

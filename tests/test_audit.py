@@ -13,7 +13,6 @@ import h5py
 import numpy as np
 from scipy import signal
 from scipy.io import loadmat
-from acquisition.audio.browser import BrowserMicrophone
 from acquisition.serial.device import PacketDecoder
 from acquisition.simulated.source import Simulator
 from backend.api import experiments
@@ -65,17 +64,11 @@ class AuditTests(unittest.TestCase):
                 if m["name"]=="Reconstruction error":self.assertLess(m["value"],1e-10)
             self.assertGreater(len(r['plots']),0)
 
-    def test_channels_gaps_and_binary_microphone(self):
+    def test_channels_and_gaps(self):
         d=PacketDecoder(1)
         self.assertEqual(d.decode(b'{"seq":0,"time_us":0,"values":[23,45]}\n')[0][2],45)
         self.assertEqual(d.decode(b'2,2000,24,46\n')[0][2:],(46,1))
         self.assertFalse(d.decode(b'3,3000,999\n'));self.assertEqual(d.invalid,1)
-        b=BrowserMicrophone(8000)
-        for start in [0,5]:
-            b.push(start.to_bytes(8,'little')+np.zeros(4,dtype="<f4").tobytes())
-        self.assertEqual(b.read()[4][3],1)
-        with self.assertRaises(ValueError):b.push(b'bad')
-
     def test_graph_execution_and_cycle(self):
         raw=[1,2,3,4]
         nodes=[dict(id='s',kind='source'),dict(id='a',kind='gain',value=2,inputs=['s']),

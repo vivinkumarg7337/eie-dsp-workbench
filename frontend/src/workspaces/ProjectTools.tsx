@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {Config,Frame} from '../stores/model';
 import AnalysisWorker from '../code_studio/analysis.worker?worker';
 
-export type Layout = {dock:'left'|'right'|'bottom',spectrumFirst:boolean};
+export type Layout = {dock:'left'|'right'|'bottom',spectrumFirst:boolean,split?:number,scopeHeight?:number,fftHeight?:number};
 const standard:Layout = {dock:'right',spectrumFirst:false};
 const key = 'eie.workspace.layout.1';
 export function initialLayout():Layout {
@@ -14,7 +14,7 @@ export function initialLayout():Layout {
 }
 export function LayoutControls({layout,set}:{layout:Layout,set:(v:Layout)=>void}) {
  const [status,setStatus]=useState('');
- return <details className="projectLayout"><summary>Workspace layout</summary><div className="palette"><label>Inspector dock <select value={layout.dock} onChange={e=>{set({...layout,dock:e.target.value as Layout['dock']});setStatus('')}}>{['right','left','bottom'].map(v=><option key={v}>{v}</option>)}</select></label><label><input type="checkbox" checked={layout.spectrumFirst} onChange={e=>{set({...layout,spectrumFirst:e.target.checked});setStatus('')}}/> Spectrum first</label><button onClick={()=>{try{localStorage.setItem(key,JSON.stringify(layout));setStatus('Layout saved')}catch{setStatus('Browser storage unavailable')}}}>Save layout</button><span role="status">{status}</span></div></details>
+ return <details className="projectLayout"><summary>Workspace layout</summary><div className="palette"><label>Inspector dock <select value={layout.dock} onChange={e=>{set({...layout,dock:e.target.value as Layout['dock']});setStatus('')}}>{['right','left','bottom'].map(v=><option key={v}>{v}</option>)}</select></label><label><input type="checkbox" checked={layout.spectrumFirst} onChange={e=>{set({...layout,spectrumFirst:e.target.checked});setStatus('')}}/> Spectrum first</label><label>Left plot width (%)<input type="range" min="25" max="75" value={layout.split??50} onChange={e=>set({...layout,split:+e.target.value})}/></label><button onClick={()=>{set(initialLayout());setStatus("Saved layout loaded")}}>Load layout</button><button onClick={()=>{try{localStorage.setItem(key,JSON.stringify(layout));setStatus('Layout saved')}catch{setStatus('Browser storage unavailable')}}}>Save layout</button><span role="status">{status}</span></div></details>
 }
 export function ProjectTools({config,layout,frame,locked,apply}:{config:Config,layout:Layout,frame:Frame|null|undefined,locked:boolean,apply:(c:Config,l:Layout)=>void}) {
  const [name,setName]=useState('Signal study'),[notes,setNotes]=useState(''),[script,setScript]=useState('gain 2\nrectify\nmean'),[samples,setSamples]=useState([-1,0,1]),[status,setStatus]=useState(''),[result,setResult]=useState('');

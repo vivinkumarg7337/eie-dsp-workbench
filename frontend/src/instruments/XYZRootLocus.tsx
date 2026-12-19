@@ -21,7 +21,7 @@ export function XYZRootLocus({denominator,numerator}:{denominator:number[],numer
  const [wide,setWide]=useState(false);
  const extent=wide?Math.max(1,...locus.flatMap(s=>s.poles.map(p=>Math.hypot(...p))),...(current?.poles??[]).map(p=>Math.hypot(...p))):1.5;
  const scale=90/extent;
- return <details onToggle={e=>show(e.currentTarget.open)}><summary>Root locus and closed-loop stability</summary>
+ return <details className="rootStudy" onToggle={e=>show(e.currentTarget.open)}><summary>Root locus and closed-loop stability</summary>
  {open&&<><p>Unity negative feedback on the fitted model. Each point is a root of D(z) + K N(z) for a sampled gain.</p>
  <label>Sweep limit <select aria-label="Root locus sweep limit" value={max} onChange={e=>{const limit=Number(e.target.value);setMax(limit);setGain(Math.min(gain,limit))}}>{[1,10,100,1000].map(v=><option key={v}>{v}</option>)}</select></label>
  <label> Gain K <input aria-label="Closed-loop gain" type="number" min={0} max={max} step="any" value={gain} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v))setGain(Math.max(0,Math.min(max,v)))}}/></label>
@@ -31,7 +31,7 @@ export function XYZRootLocus({denominator,numerator}:{denominator:number[],numer
  {current&&<p>Maximum pole radius {current.radius.toPrecision(6)} · Unit-circle tolerance ±0.000001</p>}
  <svg aria-label="Closed-loop root locus" role="img" viewBox="-105 -105 210 210" style={{width:'min(100%,360px)',background:'#151d31'}}>
  <path d="M-102 0H102 M0 -102V102" stroke="#536078"/><circle r={scale} fill="none" stroke="#8a98ad" strokeDasharray="3 3"/>
- {locus.map(({k,poles})=>poles.map(([x,y],j)=><circle key={k+'-'+j} cx={x*scale} cy={-y*scale} r="1.4" fill={'hsl('+(260-80*k/max)+' 80% 68%)'}><title>K={Number(k.toPrecision(5))}</title></circle>))}
+ {locus.map(({k,poles})=>poles.map(([x,y],j)=><circle key={k+'-'+j} cx={x*scale} cy={-y*scale} r="1.4" fill={'hsl('+(192+85*k/max)+' 80% 68%)'}><title>K={Number(k.toPrecision(5))}</title></circle>))}
  {(current?.poles??[]).map(([x,y],i)=><path key={i} transform={'translate('+x*scale+' '+(-y*scale)+')'} d="M-3 -3L3 3 M-3 3L3 -3" stroke="#ffba61" strokeWidth="2"/>)}</svg>
  <p>201 gains from 0 to {max} · × selected poles · dashed unit circle</p>
  {current&&<table aria-label="Closed-loop poles"><thead><tr><th>Real</th><th>Imaginary</th><th>Radius</th></tr></thead><tbody>{current.poles.map(([x,y],i)=><tr key={i}>{[x,y,Math.hypot(x,y)].map((v,j)=><td key={j}>{Number(v.toPrecision(9))}</td>)}</tr>)}</tbody></table>}</>}</details>

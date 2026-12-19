@@ -4,10 +4,10 @@ import time
 import numpy as np
 import psutil
 from fastapi import WebSocketDisconnect
-from acquisition.audio.browser import BrowserMicrophone
 from acquisition.network.receiver import NetworkSource
 from acquisition.serial.device import SerialSource
 from backend.pipeline.stream import Stream
+from backend.pipeline.trigger import SingleShot, TriggerSpec
 from backend.recorder.library import Take
 
 
@@ -16,9 +16,7 @@ class LabSession:
         self.config = config
         self.stream = Stream(config)
         self.serial = None
-        if config.source=="microphone":
-            self.serial=BrowserMicrophone(config.fs)
-        elif config.source in ("tcp","udp"):
+        if config.source in ("tcp","udp"):
             self.serial=NetworkSource(config.source,config.port_number,config.channel)
         elif config.source!="simulator":
             self.serial=SerialSource(config.port,config.baud,config.channel)
@@ -34,6 +32,8 @@ class LabSession:
         self.cpu=None
         self.rss=self.process.memory_info().rss
         self.skipped=0
+        self.shot = None
+        self.shot_key = None
         self.rate = None
         self.device_times = np.empty(0, dtype="<f8")
 
@@ -45,7 +45,8 @@ class LabSession:
                     samples=self.take.count if self.take else 0, received=self.serial.received if self.serial else self.stream.source.index,
                     invalid=self.serial.invalid if self.serial else 0, missing=self.serial.missing if self.serial else 0,
                     waiting=bool(self.serial and time.monotonic()-self.last_seen > 1),
-                    measured_hz=self.rate, notice=self.notice)
+                    trigger_state=("Collecting" if self.shot.capture is not None else "Armed") if self.shot else "Idle",
+                    shot_key=self.shot_key, measured_hz=self.rate, notice=self.notice)
 
     def close(self):
         if self.serial:
@@ -55,11 +56,17 @@ class LabSession:
             self.take = None
 
     def command(self, message):
-        action = json.loads(message)["action"]
+        payload = json.loads(message)
+        action = payload["action"]
         if action in ("pause", "run"):
             self.paused = action == "pause"
             if self.paused:
                 self.latest = None
+        elif action == "arm_trigger":
+            self.shot = SingleShot(TriggerSpec.model_validate(payload["trigger"]))
+            self.shot_key = None
+        elif action == "cancel_trigger":
+            self.shot = None
         elif action == "record_start":
             if self.take is None:
                 self.take = Take(self.config)
@@ -79,8 +86,17 @@ class LabSession:
         self.end_time = times[-1] + 1 / self.config.fs
         if self.serial:
             self.device_times = np.concatenate((self.device_times, times))[-self.config.fft:]
-        if self.take:
-            self.take.append(list(zip(seq, times, raw.tolist(), output.tolist(), gaps)))
+        if self.take or self.shot:
+            rows = list(zip(seq, times, raw.tolist(), output.tolist(), gaps))
+            if self.take:
+                self.take.append(rows)
+            if self.shot:
+                captured = self.shot.feed(rows)
+                if captured is not None:
+                    take = Take(self.config, trigger=self.shot.spec.model_dump(), rows=captured)
+                    take.close()
+                    self.shot_key = take.key
+                    self.shot = None
 
     def read_board(self):
         rows = self.serial.read()
@@ -133,11 +149,8 @@ class LabSession:
                 if message["type"]=="websocket.disconnect":
                     raise WebSocketDisconnect(message.get("code",1000))
                 if message.get("bytes") is not None:
-                    if not isinstance(self.serial,BrowserMicrophone):
-                        raise ValueError("Binary input requires microphone acquisition")
-                    self.serial.push(message["bytes"])
-                else:
-                    self.command(message["text"])
+                    raise ValueError("Expected a text command")
+                self.command(message["text"])
 
         async def publish():
             previous = None
@@ -145,7 +158,7 @@ class LabSession:
             while True:
                 state = self.status()
                 # Acknowledge transport/capture transitions immediately; throttle counters.
-                signature = (state["paused"], state["recording"], state["waiting"])
+                signature = (state["paused"], state["recording"], state["waiting"], state["trigger_state"], state["shot_key"])
                 if signature != previous or time.monotonic()-last >= .5:
                     await ws.send_json(state)
                     previous, last = signature, time.monotonic()

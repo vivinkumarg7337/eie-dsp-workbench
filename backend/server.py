@@ -29,8 +29,6 @@ app.include_router(experiment_router)
 from backend.api.projects import router as project_router
 app.include_router(project_router)
 app.include_router(graph_router)
-from backend.api.call_mic import router as call_mic_router
-app.include_router(call_mic_router)
 from acquisition.phone.pairing import router as phone_router
 app.include_router(phone_router)
 
@@ -109,6 +107,9 @@ app.include_router(waveforms_router)
 
 from backend.api import device_sessions
 app.include_router(device_sessions.router)
+
+from backend.api.vision import router as vision_router
+app.include_router(vision_router)
 
 dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 if dist.is_dir():

@@ -1,4 +1,4 @@
-type Props={bins:number[][]};
+type Props={bins:number[][],measurement?:{index:number,units:string}};
 
 function LogPlot({bins,index,label,color}:{bins:number[][],index:number,label:string,color:string}){
  const positive=bins.slice(1),values=positive.map(b=>b[index]).filter(Number.isFinite);
@@ -16,10 +16,14 @@ function LogPlot({bins,index,label,color}:{bins:number[][],index:number,label:st
  <path d={path} fill="none" stroke={color} strokeWidth="2"/></svg></figure>
 }
 
-export function XYZTransfer({bins}:{bins:number[][]}){
+export function XYZTransfer({bins,measurement}:Props){
+ const row=measurement?bins[measurement.index]:undefined;
+ const display=(v:number,digits:number)=>Number.isFinite(v)?v.toFixed(digits):'—';
  return <details><summary>Transfer function, Bode and group delay</summary>
  <p>H1 estimate · response / reference · logarithmic frequency axis. Use coherence to judge the estimate at each frequency.</p>
  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,250px),1fr))',gap:12}}>
  {['Bode magnitude (dB)','Unwrapped phase (°)','Group delay (ms)'].map((label,i)=><LogPlot key={label} bins={bins} index={i+3} label={label} color={['#38dae0','#c39aff','#ffba61'][i]}/>)}</div>
+ {measurement&&row&&<><p>Gain uses {measurement.units}. Positive group delay means the response lags. Phase and delay require coherence ≥ 0.5; delay also needs an adjacent usable bin.</p>
+ <output aria-label="IMU transfer measurement">{display(row[0],3)} Hz · Gain {display(Math.hypot(row[1],row[2]),4)} · {display(row[3],3)} dB · Phase {display(row[4],2)}° · Group delay {display(row[5],3)} ms</output></>}
  <details><summary>Transfer bins</summary><table aria-label="Transfer bins"><thead><tr>{['Hz','Real H1','Imag H1','dB','Phase (°)','Delay (ms)'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{bins.map(row=><tr key={row[0]}>{row.map((x,i)=><td key={i}>{Number.isFinite(x)?Number(x.toPrecision(9)):'—'}</td>)}</tr>)}</tbody></table></details></details>
 }

@@ -1,4 +1,5 @@
 """One transactional SQLite file per take, with incremental CSV export."""
+import json
 import csv
 import io
 import os
@@ -19,7 +20,7 @@ def path_for(key):
 
 
 class Take:
-    def __init__(self, config):
+    def __init__(self, config, *, trigger=None, rows=()):
         directory().mkdir(parents=True, exist_ok=True)
         self.key = str(uuid4())
         self.count = 0
@@ -31,6 +32,12 @@ class Take:
             self.db.execute("INSERT INTO info VALUES(?,?,?)", (
                 datetime.now(timezone.utc).isoformat(), config.model_dump_json(), config.source))
             self.db.execute("CREATE TABLE samples(seq INTEGER, time_s REAL, raw REAL, output REAL, missing_before INTEGER)")
+
+            if trigger is not None:
+                self.db.execute("CREATE TABLE trigger_info(spec TEXT)")
+                self.db.execute("INSERT INTO trigger_info VALUES(?)", (json.dumps(trigger),))
+                self.db.executemany("INSERT INTO samples VALUES(?,?,?,?,?)", rows)
+                self.count = len(rows)
 
         self.db.close()
         os.replace(staging,dest)

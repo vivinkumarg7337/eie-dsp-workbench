@@ -14,43 +14,89 @@ Open [the local workbench](http://localhost:8765). The first launch can take lon
 
 | What you want to do | Where to go | What you can produce |
 |---|---|---|
-| Learn how a filter changes a signal | Main workspace, Source and filter inspector | Raw and processed waveforms, FFT, RMS, peak-to-peak, filter response, window CSV |
+| Inspect a raw signal | Workspace and Source | Raw waveform, FFT, RMS, peak-to-peak, filter response, window CSV |
 | Process one analog sensor | Hardware, Pipeline and Recordings | Continuous serial takes with raw samples, processed values, timestamps and gap counts |
 | Compare three-axis signals or multiple filter outputs | XYZ | Branching pipelines, multichannel recordings, replay and CSV |
 | Estimate dynamics from two measured signals | XYZ pair-analysis instruments | Coherence, phase, Bode, delay, response estimates, stability and gain studies |
 | Capture a six-axis IMU or combine sensors | Devices | Per-device and multi-device takes, aligned replay, cross-device overlays and CSV |
 | Explore a model or analyze a clip | Labs | Sensor fusion, controls, communications, audio and vibration measurements |
-| Hear a voice filter while speaking | Labs → Audio DSP → Live voice | Headphone monitoring, paired raw and filtered WAVs |
 | Compare implementations or take a design to hardware | Engines, Code and Deploy | Runtime benchmarks, source bundles, fixed-point analysis and firmware |
 | Preserve an experiment setup | Experiment library | Named revisions, notes, comparison, reload and JSON |
 
 ## First experiment without hardware
 
-1. Start with the ORION_IMU simulated signal. Observe the time-domain scope and the frequency-domain FFT. The simulation contains slow 6 Hz motion plus 60 Hz and 120 Hz interference.
-2. Choose the MAINS_60HZ preset, inspect its response and apply it. Compare the raw and filtered scope traces. The response preview shows which frequencies the design attenuates. The main FFT displays the raw input spectrum.
-3. Toggle bypass and apply again to compare the same seeded experiment. Applying settings restarts the stream and resets filter history.
+1. Select **Simulation** in the header, then click **Start simulation** to run the ORION_IMU simulated signal. Observe the time-domain scope and the frequency-domain FFT. The simulation contains slow 6 Hz motion plus 60 Hz and 120 Hz interference.
+2. Workspace displays the raw waveform and FFT. The initial signal chain is empty.
+3. Choose Filter designer for a design preview. Use Devices for saved IMU processing.
 4. Pause on a window of interest. Export CSV for that window. For a longer acquisition, start a recording, let it run, finish it and open Recordings.
 
-## Live voice and headphone monitoring
+## Six-axis IMU single shot
 
-1. Connect headphones and select them as the operating system's audio output. Open **Labs → Audio DSP → Live voice**.
-2. Choose the microphone or leave **System default** selected. Click **Start voice microphone**, allow browser microphone access and speak. **Raw peak** should move. **Filtered peak** shows the output of the current filter path.
-3. Start with **Voice high-pass** at **100 Hz**, **Voice low-pass** at **4000 Hz** and **Hum notch** off. Enable **Monitor in headphones** at low volume. Monitoring starts muted whenever you start the microphone.
-4. Speak the same phrase while changing one control at a time. Raising the high-pass reduces rumble and can thin the voice. Lowering the low-pass reduces high-frequency hiss and can soften consonants. Try the 50 Hz or 60 Hz notch for hum at that frequency. Toggle **Bypass voice filters** to hear the raw signal at the same monitor volume.
-5. For a clean comparison, leave bypass off and keep filter settings fixed. Click **Record voice take**, speak for a few seconds, then **Finish voice take**. Monitoring can stay muted during recording. The take ends automatically at about 60 seconds.
-6. Click **Stop microphone**. Play **Raw voice** and **Filtered voice** one at a time to compare the same speech. Download each WAV before starting another take or leaving the lab. The files are synchronized mono PCM at the sample rate shown in the panel. Monitor volume affects listening level independently of the WAV levels.
+Open **Devices**, select **Six-axis IMU**, and configure your transport. Under **IMU single-shot trigger**, choose the raw axis, rising or falling edge, threshold, and the number of samples before and after the crossing (0–4096 each). Click **Arm IMU shot** before sending motion data. For a hardware-free trial, use **Simulation → Devices** with a threshold of zero.
 
-**For an existing audio file**, use the Audio DSP lab's WAV clip input and **Run experiment**. This workflow provides peaking EQ, spectral noise reduction, spectra, a spectrogram and processed WAV export. Its short microphone capture is a separate control. Use **Live voice** for continuous monitoring. For a desktop call, follow the procedure below.
+A completed shot stores all six channels and their timestamps together, including the crossing row and any enabled low-pass outputs. Packet gaps restart the trigger window. **Stop device** cancels an unfinished shot. Under **Replay → Devices**, select the saved recording and click **Replay device** to see the trigger details and synchronized signals.
 
-### Use filtered voice as your call microphone (Linux)
+After capture or replay, open **IMU shot measurements** and select a measurement axis. The vertical trigger line stays at zero milliseconds on every axis. Set cursor A and B by sample index to read signed time and amplitude differences. The FFT uses the complete shot, removes the mean, and applies a Hann window on a uniform grid derived from device timestamps. The harmonic fit uses the original timestamps and up to ten orders below Nyquist. Leave **IMU fundamental (Hz)** blank for the strongest FFT bin, or enter a known frequency and click **Analyze IMU harmonics**. Short or discontinuously timed shots still support cursor measurements.
 
-1. Run the workbench on the same Linux desktop as the calling app. Open it on localhost. The desktop audio session needs PulseAudio or PipeWire-Pulse and the commands `pactl` and `pacat`.
-2. In **Labs → Audio DSP → Live voice**, select your physical microphone and start it. Choose the filters and leave bypass off.
-3. Click **Start call microphone**. In the calling app's audio settings choose **EIE_Filtered_Voice** for microphone input and your normal headphones for speaker output. If the app caches its device list, reopen its audio settings after starting the route.
-4. Speak and watch the calling app's input meter. Workbench headphone monitoring is optional. Filter changes and bypass affect the call immediately. The headphone volume slider affects only local monitoring.
-5. Keep the workbench tab and microphone running for the call. Click **Stop call microphone** to remove the virtual input. Stopping the workbench microphone or leaving the lab also closes the route. Select your usual microphone in the calling app afterward.
+Under **IMU cross-spectrum, coherence and phase**, select a reference and response axis. The same panel is available immediately after capture and in replay. The one-sided cross-spectrum magnitude uses the product of the two axes’ units per Hz. Coherence ranges from 0 to 1. Positive phase means the response leads the reference. The frequency selector starts at the largest cross-spectrum magnitude. Choose another bin to inspect it. A dash indicates insufficient power for that measurement. The window selector trades frequency resolution for more averages; at least two 50%-overlapping Hann windows must fit in the shot.
+
+Expand **Transfer function, Bode and group delay** inside the IMU pair panel. The H1 estimate divides the reference–response cross-spectrum by the reference power spectrum. Use **Inspect frequency (Hz)** to select a bin and read gain in response units per reference unit, magnitude in dB, unwrapped phase and group delay. Positive delay means the response lags. The Bode plots use logarithmic frequency. Bins with reference power more than 80 dB below its peak are excluded. Phase unwraps independently across coherent bands (coherence ≥ 0.5); group delay uses the local phase slope within each band. Use broadband excitation to estimate delay across a frequency range.
+
+Under **Impulse and step response estimates**, inspect the response to a unit impulse or step for the selected axis pair. **Response samples** lists the lag in milliseconds and both amplitudes. The estimate spans one circular Welch window. Negative lags wrap to the end, and limited excitation or missing DC can distort the step plateau.
+
+Under **Pole–zero estimation and stability**, choose the reference as the model input and the response as its output. The second-order ARX fit uses the complete shot. Read the roots in the table or compare the poles with the unit circle. Poles inside indicate a stable fitted model. Reversing the axes fits the opposite direction. The residual is the one-step prediction error in response units. Use broadband excitation; a fit alone cannot establish physical causation.
+
+Under **Nyquist plot and stability margins**, select the axis pair and minimum coherence. Inspect the measured positive-frequency locus and its conjugate mirror around −1. The crossover table gives gain margin in dB at negative-real-axis crossings and phase margin in degrees at unity gain. Interpret these as feedback margins only when the measured ratio represents a dimensionless open-loop transfer for unity negative feedback. Missing crossings are reported over the usable measured band.
+
+Within the fitted pole–zero panel, open **Root locus and closed-loop stability**. Adjust **Gain K** with the slider or number field. The plot sweeps 201 gains from zero to the sweep limit and marks the poles at the selected gain. Read their radii and the stability classification against the unit circle. This models unity negative feedback around the fitted axis relationship; changing gain here only changes the analysis.
+
+## Single-shot oscilloscope
+
+Connect a single-channel board under **Workspace**, or select **Simulation** and start the generator. In **Single-shot trigger**, choose a rising or falling raw-input edge and enter the threshold in input units. Set the pre-trigger and post-trigger sample counts (0–4096 each) and click **Arm single shot**. Acquisition waits for sufficient pre-trigger history. A crossing at or through the level captures one extra sample, so total length is pre + 1 + post. A sequence gap discards the partial shot and starts the search again. Cancel an armed trigger to change its settings. Stop or changing the acquisition configuration ends an unfinished shot.
+
+The completed shot freezes in the review panel and saves automatically in **Recordings**. The normal scope continues streaming. Select raw or pipeline output, place cursors A and B by sample index and read their amplitudes, trigger-relative times and signed differences. Select **Replay** on the saved recording to reopen the shot and play the recorded window.
+
+Enter the known fundamental frequency and click **Analyze harmonics**. The analyzer fits a DC term and sine/cosine pairs to the recorded timestamps and reports peak amplitudes for orders 1–10 strictly below nominal Nyquist. THD is the root-sum-square of the fitted higher harmonic amplitudes divided by the fundamental amplitude, expressed as a percentage. Choose a capture containing several cycles. A zero fundamental or insufficient capture produces an explanatory message.
+
+## Model Studio
+
+1. Under **Hardware → Devices**, record a six-axis IMU take. Stop recording, select **Replay** in the header and open **Model Studio**.
+2. The starter model connects ax, ay, az, gx, gy and gz to six scopes. A seventh scope shows ax multiplied by two. Drag an axis, gain, offset, rectify, sum or scope block from the palette onto the canvas. Clicking the palette button also adds a block. Select an axis to map it to a recorded channel, or select a gain or offset to edit its parameter.
+3. Drag from an output handle to an input handle. One output can feed several blocks. Sum takes two distinct inputs. Select a wire or block to delete it. **Undo** and **Redo** cover wiring, block parameters, movement and deletion. **Save model** downloads a JSON file. **Load model** restores its blocks, parameters, positions and wires. Recordings stay in the device library.
+4. Select **IMU recording → Run model replay**. Playback uses the recorded device timestamps. Inspect scope values, pause, or scrub individual samples. The chart shows up to 256 recent samples. Disconnected required inputs or cycles are reported. Models support up to 64 blocks and takes of up to 250,000 samples.
+
+## Acquisition modes and USB reconnection
+
+The header starts in **Hardware** on every page load. Select a serial port, or configure a network receiver. Run and Space stay idle until a hardware source is configured. The USB list refreshes automatically. A single available port is preselected. When multiple interfaces appear, select your board by its port and USB description. Generic USB bridges may report the adapter name.
+
+Choose **Simulation** to run a generator. Choose **Replay** to open the saved device library. Select a take and click **Replay device** to play all recorded channels on their original timeline. **Recordings** also provides single-channel playback.
+
+For a six-axis serial capture, open **Devices**, choose the IMU profile and press **Record device**. A disconnect saves the first take. Keep Devices open and reconnect the board. Recording resumes in a separate take, preserving the new sequence and clock origin. **Stop device** ends recording or cancels a pending retry. Identification uses the USB serial number and interface when available, with the port path as fallback. An adapter without a unique USB identity must return on the same path. Workspace also reopens its configured serial stream after a disconnect. Its single-channel recorder requires a new recording command.
+
+## Board workspace
+
+1. The scope, FFT and measurements stay idle until one complete sample window arrives. Stop returns the instruments to idle. In **Workspace**, the Devices column shows the active source, link status, newest sample and hardware counters. Choose a board preset, select the port, match the sample rate and channel, and click **Connect board** or **Start receiver**. A preset identifies the board you select. The received count confirms that data is arriving.
+2. The default path sends raw input directly to the scope and FFT. Select **Filter** in **Block type**, click **Add block**, then **Apply pipeline**. Choose the design and cutoff in the inspector and click **Apply settings**. The scope compares input and output in time. The frequency spectrum overlays both FFTs. Gold is raw time data, purple is raw FFT and cyan is processed output.
+3. Add gain, offset or rectifier blocks and drag them to change order. Apply the pipeline before starting a recording. Select a block and use the trash button to remove it. Apply the empty chain to return to raw input.
+4. **Export CSV** saves the displayed window. Use **Start recording** and **Finish recording** for longer takes. Open **Recordings** to replay them. For six-axis capture and 3D replay use **Multichannel devices**.
 
 ## Connect and record sensors
+
+### MPU6050 orientation and board presets
+
+1. In **Devices → Board preset**, select a serial board (ESP32 variants, ESP8266, STM32, Pico, Arduino or Teensy) or a Linux board (Raspberry Pi, Jetson or BeagleBone). This fills the transport, initial device ID and 100 Hz six-axis profile. Give each board a unique ID. Choose the serial port or UDP port.
+2. For USB serial, upload [the MPU6050 sketch](../firmware/esp32/MPU6050_IMU6/MPU6050_IMU6.ino) with the correct Arduino board core, Adafruit MPU6050 and its dependencies. Wire to the selected board's default I²C pins. Close the serial monitor and use 115200 baud. Check that your board has enough memory for the library.
+3. For Linux, enable I²C and install smbus2 in the board's Python environment. Copy [the UDP sender](../firmware/linux/mpu6050_udp.py) to the board. On the workstation set EIE_SENSOR_BIND to its LAN IP before starting the workbench, for example `EIE_SENSOR_BIND=192.168.1.20 ./run.sh`. Choose **Record device**, then run `python3 mpu6050_udp.py 192.168.1.20 --bus 1` on the board. Substitute your workstation address and actual I²C bus. Use `--address 0x69` for AD0 high. The default UDP port is 9100.
+4. Start stationary, then rotate the board. Click **Stop device**. Select the saved take and expand **Kalman & EKF · saved recording**. Select **MPU6050 · 3D EKF** and **Estimate recording**. Use **Replay orientation** or scrub the time slider. **Export orientation CSV** saves device microseconds, ZYX Euler angles in degrees, quaternion components in x,y,z,w order, missing counts and reset flags.
+5. The quaternion EKF integrates body rates in rad/s and corrects tilt using normalized acceleration near 1 g. Yaw starts at zero and drifts with gyro bias. Each gap, non-increasing timestamp or interval over one second starts a new segment. Roll and yaw can jump near vertical pitch. The quaternion remains usable there.
+
+The presets configure common packet formats. Actual board pin assignments, USB support and I²C buses depend on the board and installed firmware. Hardware accepts 100, 200, 500, 1000, 2000, 4000 or 8000 Hz. XYZ expects three measurements per packet. Use Devices for the full six-axis packet.
+
+### Kalman and extended Kalman filters
+
+In **Devices**, stop capture and select a saved device recording. Expand **Kalman & EKF · saved recording**. Choose a single channel for scalar Kalman smoothing or **EKF · roll** for a six-axis IMU with ay, az and gx in rad/s for the gyroscope. The roll model assumes rotation around X with gravity dominating acceleration. Increasing measurement variance favors prediction. Increasing process variance makes the estimate follow measurements more closely.
+
+Click **Estimate recording** to process up to 250,000 samples. The chart previews the last 1,024. **Export estimates CSV** includes all processed measurements, estimates, device timestamps and gaps.
 
 ### Single analog channel
 
@@ -106,17 +152,13 @@ Open **Devices**, give the board a unique device ID and choose the **Six-axis IM
 
 | Symptom | Check |
 |---|---|
-| Microphone permission fails | Open the workbench on localhost or HTTPS. Allow microphone access in both browser and OS settings, then start the microphone again. |
-| Raw peak moves but headphones are silent | Check **Monitor in headphones**, monitor volume, browser mute and the system output device. Try raw playback after finishing a take to check the output independently. |
-| Raw and filtered voice sound identical | Turn bypass off and briefly lower the low-pass to 1000 Hz while speaking. For recorded playback, make a new take after changing the settings. |
-| Voice take disappears | Download both WAVs before the next take or leaving Audio DSP. Voice clips live in the browser session. |
 | Board is missing or receives no samples | Close other serial clients, refresh ports, check Linux serial access, and match baud and line format to the selected workspace. |
 | Replay signals look shifted | Check device IDs, sample rates, sequence gaps, calibration events and whether aligned replay is enabled. |
 | An external engine is unavailable | Use Engines to inspect availability. Follow the project README for the native build, MATLAB Engine or GNU Octave setup. |
 
 For API schemas, firmware build commands, plugin details and the storage format of single-channel recordings, see the project [README](../README.md).
 
-## Phase 26 · Wireless phone microphone and six-axis IMU
+## Wireless phone IMU
 
 **One-time phone setup.** Connect the Linux computer and phone to the same Wi-Fi network. On Linux, run `ip -br -4 addr` to find the Wi-Fi interface's IPv4 address. From the workbench directory, run the following using your actual address.
 
@@ -125,40 +167,21 @@ bash acquisition/phone/setup.sh 192.168.1.42
 ./run.sh
 ```
 
-Transfer only `~/.config/eie-dsp/phone/ca.crt` to your own phone and install it as a trusted CA. Keep the .key files private. On Android, search Settings for **Install a certificate** and choose **CA certificate**. On iPhone, install the downloaded profile and enable full trust under **Settings → General → About → Certificate Trust Settings**. Rerun the script if the computer's Wi-Fi address changes or the 180-day server certificate expires. It reuses your local CA. The pairing page listens on TCP 8766 during a session. The desktop UI stays on localhost. The Wi-Fi network must permit devices to reach each other and WebRTC media to pass between them. [Apple certificate instructions](https://support.apple.com/en-ie/102390)
+Transfer only `~/.config/eie-dsp/phone/ca.crt` to your own phone and install it as a trusted CA. Keep the .key files private. On Android, search Settings for **Install a certificate** and choose **CA certificate**. On iPhone, install the downloaded profile and enable full trust under **Settings → General → About → Certificate Trust Settings**. Rerun the script if the computer's Wi-Fi address changes or the 180-day server certificate expires. It reuses your local CA. The pairing page listens on TCP 8766 during a session. The desktop UI stays on localhost. The Wi-Fi network must permit devices to reach each other. [Apple certificate instructions](https://support.apple.com/en-ie/102390)
 
-**Voice to a desktop call**
+### Phone sensors and OpenCV
 
-1. On the desktop, open **Labs → Audio DSP → Live voice**. Choose **Wireless phone** and **Start voice microphone**. Transfer the entire pairing link, including its fragment, to your phone. An unclaimed link expires after three minutes.
-2. Open it in the phone browser, tap **Send microphone**, allow microphone access and keep the page visible. Speak and check **Raw peak** on the desktop. Start with a 100 Hz high-pass and 4000 Hz low-pass.
-3. Leave bypass off. Click **Start call microphone** and select **EIE_Filtered_Voice** inside the Linux calling app. Use headphones for the app's speaker output. You can monitor and record the phone input with the same controls as a local microphone.
-4. Choose **Disconnect** on the phone or **Stop microphone** on the desktop to end the route. A temporary phone connection loss triggers automatic retries while both pages stay open. After an intentional stop, request a fresh link.
+Select **Devices → Phone sensors → Record device → Pair phone IMU**. Scan the QR code on the same Wi-Fi network. The phone can send acceleration including gravity (X/Y/Z in m/s²) and angular velocity (X/Y/Z in rad/s) when the browser exposes both. Keep the phone page open.
 
-**Phone IMU to Devices**
+- Tap **Send motion** to share IMU readings. After **Stop device**, select the recording and open **OpenCV · sensor smoothing**. Choose a channel, Gaussian or moving average, and an odd window size. **Smooth recording** processes up to 250,000 readings, restarting at gaps. **Export smoothed CSV** saves device timestamps, input, output and gap counts.
+- Tap **Open camera**, then **Send snapshot**. Only requested snapshots are transmitted. **OpenCV · camera and images** also accepts a local image file. Select Gaussian blur, median filtering, edge detection or grayscale and download the 320 × 240 PNG before leaving Devices. Snapshots stay separate from the saved sensor recording.
+- For full orientation use **Kalman & EKF → MPU6050 · 3D EKF** with a compatible six-axis recording. Phone axis conventions and sample intervals depend on the handset.
+
+**Manual UDP configuration**
 
 1. Open **Devices**, choose **Six-axis IMU**, transport **udp**, a device ID such as `phone-imu`, and an unused UDP port (default 9100). For a first rate measurement turn off **Low-pass each channel**. Click **Record device → Pair phone IMU**.
 2. Open the new pairing link on the phone, tap **Send motion** and grant motion access if prompted. Rest it flat, tilt it, then rotate it around one axis at a time. The six fields are acceleration including gravity in m/s² and rotations about device X/Y/Z in rad/s. A phone and browser that expose both motion sensors are required.
 3. Click **Stop device**, select the take, then **Replay device** or **Export device CSV**. Estimate the actual rate from the recorded device timestamps, e.g. a median interval of 16,667 µs means about 60 Hz. For a filtered capture, use that rate and a cutoff below half of it. The phone controls its sensor cadence. The paired companion forwards samples to the existing recorder on the workstation.
-
-**MATLAB voice analysis**
-
-Finish a voice take and click **Download MATLAB take**. The MAT file contains the sample rate `Fs` in Hz and synchronized mono column vectors `raw` and `filtered`, in normalized PCM units. Put the file in MATLAB's current folder. The included helper returns duration, RMS and peak level and plots the two waveforms.
-
-```matlab
-addpath('/home/vivin-kumar/DSP_WORKSPACE/eie-dsp-workbench/matlab_engine/analysis')
-metrics = voice_take('voice-take.mat')
-```
-
-Use **Code** for existing MATLAB pipeline exports and **Engines** for benchmark comparison where a licensed MATLAB installation and compatible Engine for Python are available.
-
-## Phase 27 · Pair once for voice and motion
-
-1. Open **Labs → Audio DSP → Live voice**, choose **Wireless phone**, check **Record six-axis IMU with voice**, and click **Start voice microphone**. Scan the QR code with the phone camera, or use the link below it. Use the same local certificate setup as Phase 26.
-2. Tap **Send microphone**, grant microphone and motion access, and keep the page open. Six-axis recording begins with the first valid motion sample. **Start call microphone** routes filtered audio to the Linux call input. Select **Record voice take** for a paired raw/filtered voice clip during the IMU recording.
-3. **Link RTT** measures desktop-to-phone signaling round-trip latency in milliseconds. **Audio jitter** is the WebRTC receiver’s estimate of variation in packet arrival times. Both update about once per second. End-to-end acoustic latency also includes device, codec and call-app buffering.
-4. During a temporary phone link loss, leave the desktop session, call input and phone page open. The phone retries with increasing delays up to eight seconds. The existing call input and IMU recording survive reconnect. Sequence gaps in the CSV identify motion events that the phone observed but could not deliver. Entire periods when the handset suspends sensor events can only be seen from timestamps.
-5. Finish and download the voice clip before ending the session. Click **Stop microphone** to finish joint capture. Use **Export phone IMU CSV**, or open **Devices**, select the saved take and click **Replay device**. Audio clips have the existing 60-second limit. Motion recording runs for the session. The recordings use separate audio and sensor clocks.
-6. For motion alone, **Devices → Record device → Pair phone IMU** also offers QR pairing and automatic phone reconnect.
 
 ## Phase 28 · MATLAB IMU recording exchange
 
@@ -211,7 +234,7 @@ Run `.venv/bin/python tests/browser/xyz_serial.py --instruments` in the existing
 
 ### Phase 32 · Professional workflows
 
-1. On **Workspace** or **Analysis**, open **Workspace layout**. Dock the inspector on the left, right or bottom and optionally put the spectrum first. **Save layout** restores this arrangement on the next visit in this browser. Narrow screens stack the panels.
+1. On **Workspace** or **Analysis**, open **Workspace layout**. Dock the inspector on the left, right or bottom and optionally put the spectrum first. **Save layout** restores this arrangement on the next visit in this browser. Narrow screens stack the panels. Drag a plot’s **Move** handle onto the other plot to swap them. Adjust **Height** below each instrument and **Left plot width (%)** under **Workspace layout**. **Detach** opens a live plot window. Close it or click **Dock** to return it. **Load layout** recalls your saved arrangement. Portable project files also carry these dimensions.
 2. In **Experiments → Portable project**, enter a title and notes. The example analysis doubles each of `[-1, 0, 1]`, takes absolute values and averages them, producing `1.3333333333333333`. Select **Use live raw window** to replace the example input with the current oscilloscope samples. Run the script explicitly after editing or opening a project. The isolated worker supports `gain N`, `offset N`, `rectify`, `mean` and `rms`, one operation per line, with `#` comments.
 3. **Export project** saves a `.eie.json` file containing the applied single-channel settings and pipeline, current layout, notes, analysis script and input window. **Open project** validates and restores these fields together. It also reads version 1 project files and the experiment library’s older revision JSON. Full recordings use the Recordings and Devices export controls. A hardware-backed project requires the selected source and engine on the receiving machine.
 4. To distribute the workbench, run `python3 desktop/build_portable.py` from the source directory after building the frontend. The archive includes setup instructions in `desktop/PORTABLE.md` for Windows, macOS and Linux.
@@ -229,6 +252,5 @@ These items combine outstanding original-specification coverage and extensions t
 | MATLAB expansion and qualification | Toolbox-specific nodes and in-flight cancellation | Measure the implemented Engine workflow on a licensed installation |
 | DSP and instruments expansion | Native adaptive-filter implementations, symbolic math and additional instrument controls | Benchmark high-rate native processing and exercise physical stream interruptions |
 | Engineering and hardware qualification | Physical SDR, DAQ and embedded validation, and estimator expansion | Verify calibrated hardware with known inputs, oscillator references and documented uncertainty |
-| Field qualification | Physical mixed-device endurance, phone battery and background behavior, and call-app compatibility | Measure latency, loss and resource use on target hardware |
+| Field qualification | Physical mixed-device endurance, phone battery and background behavior, and network reliability | Measure latency, loss and resource use on target hardware |
 
-Separate platform work is needed for Windows/macOS virtual microphones and for calls running on the phone itself. The current call output device belongs to the Linux host. Physical handset, licensed MATLAB and specific conferencing-app tests remain distinct from adding software features.

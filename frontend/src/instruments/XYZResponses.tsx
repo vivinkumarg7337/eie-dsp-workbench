@@ -2,13 +2,13 @@ import {useMemo,useState} from 'react';
 import {Chart} from '../plots/Chart';
 import {complexFFT} from './XYZSpectrum';
 
-function estimate(bins:number[][],power:Float64Array,fs:number){
- const n=2*(bins.length-1),peak=Math.max(...power);
+function estimate(bins:number[][],power:Float64Array|undefined,fs:number){
+ const n=2*(bins.length-1),peak=power?Math.max(...power):1;
  if(peak<=0)return null;
  const re=new Array<number>(n).fill(0),im=new Float64Array(n);
  let used=0;
  for(let k=0;k<bins.length;k++){
-  if(power[k]<peak*1e-8||!Number.isFinite(bins[k][1])||!Number.isFinite(bins[k][2]))continue;
+  if((power&&power[k]<peak*1e-8)||!Number.isFinite(bins[k][1])||!Number.isFinite(bins[k][2]))continue;
   used++;
   re[k]=bins[k][1];
   // Invert via FFT(conjugate(H)); the Hermitian spectrum gives a real impulse.
@@ -24,7 +24,7 @@ function estimate(bins:number[][],power:Float64Array,fs:number){
  return {impulse,step,time:impulse.map((_,i)=>1000*i/fs),used};
 }
 
-export function XYZResponses({bins,power,fs}:{bins:number[][],power:Float64Array,fs:number}){
+export function XYZResponses({bins,power,fs}:{bins:number[][],power?:Float64Array,fs:number}){
  const [open,show]=useState(false);
  const r=useMemo(()=>open?estimate(bins,power,fs):null,[bins,power,fs,open]);
  return <details onToggle={e=>show(e.currentTarget.open)}><summary>Impulse and step response estimates</summary>

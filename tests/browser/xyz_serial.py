@@ -17,9 +17,11 @@ with tempfile.TemporaryDirectory() as library, socket.socket() as probe:
     master, slave = pty.openpty()
     env = dict(os.environ, EIE_SERIAL_PORT=os.ttyname(slave), EIE_XYZ_MASTER=str(master),
                EIE_RECORDINGS_DIR=library, EIE_TEST_URL=f"http://127.0.0.1:{port}")
-    if "--phone" in sys.argv:
+    if "--phase36" in sys.argv:
+        env["EIE_SERIAL_PORT"] = str(Path(library)/"virtual-board")
+        env["EIE_FIXTURE_PYTHON"] = sys.executable
+    if "--opencv" in sys.argv:
         env["EIE_PHONE_CONFIG"] = str(Path(library)/"tls")
-        env["EIE_PHONE_TEST"] = "1"
         with socket.socket() as phone_port:
             phone_port.bind(("127.0.0.1",0))
             env["EIE_PHONE_PORT"] = str(phone_port.getsockname()[1])
@@ -33,6 +35,34 @@ with tempfile.TemporaryDirectory() as library, socket.socket() as probe:
             except OSError:
                 sleep(.1)
         suite = "phase23" if "--robotics" in sys.argv else "phase21" if "--multi" in sys.argv else "phase20" if "--ble" in sys.argv else "phase19" if "--ros" in sys.argv else "phase18" if "--mqtt" in sys.argv else "phase17" if "--devices" in sys.argv else "phase6"
+        if "--opencv" in sys.argv:
+            suite = "opencv"
+        if "--phase36" in sys.argv:
+            suite = "phase36"
+        if "--phase42" in sys.argv or "--phase43" in sys.argv:
+            suite = "phase42"
+        if "--phase45" in sys.argv:
+            suite = "phase45"
+        if "--phase47" in sys.argv:
+            suite = "phase47"
+        if "--phase46" in sys.argv:
+            env["EIE_TEST_ROOT_LOCUS"]="1"
+        if "--phase44" in sys.argv or "--phase46" in sys.argv:
+            suite = "phase44"
+        if "--phase41" in sys.argv:
+            suite = "phase41"
+        if "--phase40" in sys.argv:
+            suite = "phase40"
+        if "--phase39" in sys.argv:
+            suite = "phase39"
+        if "--phase38" in sys.argv:
+            suite = "phase38"
+        if "--phase37" in sys.argv:
+            suite = "phase37"
+        if "--boards" in sys.argv:
+            suite = "board_workspace"
+        if "--orientation" in sys.argv:
+            suite = "orientation"
         if "--soak" in sys.argv:
             suite = "phase33"
             env["EIE_SERVER_PID"] = str(server.pid)
@@ -46,18 +76,6 @@ with tempfile.TemporaryDirectory() as library, socket.socket() as probe:
             suite = "phase29"
         if "--mat" in sys.argv:
             suite = "phase28"
-        if "--voice" in sys.argv or "--voice-call" in sys.argv or "--phone" in sys.argv:
-            import wave
-            import numpy as np
-            suite = "phase25" if "--voice-call" in sys.argv or "--phone" in sys.argv else "phase24"
-            fixture = Path(library) / "voice.wav"
-            rate = 48000
-            time = np.arange(rate * 4) / rate
-            samples = sum(np.sin(2*np.pi*f*time) for f in (500, 6000))
-            with wave.open(str(fixture), "wb") as output:
-                output.setparams((1, 2, rate, 0, "NONE", "not compressed"))
-                output.writeframes((6000*samples).astype("<i2").tobytes())
-            env["EIE_VOICE_WAV"] = str(fixture)
         if "--fft" in sys.argv:
             import json
             import numpy as np
